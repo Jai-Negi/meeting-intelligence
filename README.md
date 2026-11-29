@@ -111,7 +111,7 @@ pip install -r requirements-dev.txt
 python -m pytest tests/
 ```
 
-- **158 backend tests** covering the agent base class (retries, backoff, timeouts), each agent, the LLM and Whisper tools, validators, upload limits and every API route
+- **178 backend tests** covering the agent base class (retries, backoff, timeouts), each agent, the LLM and Whisper tools, validators, upload limits and every API route
 - **Backend CI** runs the full suite twice: once with local Whisper installed, and once on the slim hosted install to confirm it works without torch
 - **Frontend CI** runs a type check, lint and production build on every push
 - **Dependabot** keeps Python and npm dependencies up to date
