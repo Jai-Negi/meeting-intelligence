@@ -1,8 +1,8 @@
-import json
 import logging
 from dataclasses import dataclass
 
 from app.agents.base_agent import AgentError, BaseAgent
+from app.tools.json_reply import JSONReplyError, parse_json_reply
 from app.tools.llm_tool import generate_completion
 
 logger = logging.getLogger(__name__)
@@ -82,16 +82,9 @@ class EmailAgent(BaseAgent):
         return self._parse_response(raw)
 
     def _parse_response(self, raw: str) -> EmailDraft:
-        cleaned = raw.strip()
-        if cleaned.startswith("```"):
-            cleaned = cleaned.strip("`")
-            if cleaned.lower().startswith("json"):
-                cleaned = cleaned[4:]
-            cleaned = cleaned.strip()
-
         try:
-            parsed = json.loads(cleaned)
-        except json.JSONDecodeError as exc:
+            parsed = parse_json_reply(raw)
+        except JSONReplyError as exc:
             raise EmailAgentError(f"the model did not return valid JSON: {exc}") from exc
 
         if not isinstance(parsed, dict):
