@@ -49,6 +49,16 @@ def test_valid_reply_becomes_an_email_draft(agent, monkeypatch):
     )
 
 
+def test_reply_with_text_around_the_json_is_accepted_first_time(agent, monkeypatch):
+    llm = _FakeLLM(f"Here is the result:\n{VALID_REPLY}\nLet me know if you need changes.")
+    monkeypatch.setattr(email_agent, "generate_completion", llm)
+
+    result = _run(agent, transcript_text="We discussed the launch.")
+
+    assert result.success
+    assert len(llm.calls) == 1
+
+
 def test_reply_wrapped_in_code_fences_is_accepted(agent, monkeypatch):
     monkeypatch.setattr(email_agent, "generate_completion", _FakeLLM(f"```json\n{VALID_REPLY}\n```"))
 
