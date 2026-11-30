@@ -62,18 +62,24 @@ async def _call_provider(provider: str, prompt: str, system: str | None) -> str:
     settings = get_settings()
 
     if provider == "groq":
-        return await _call_groq(prompt=prompt, system=system, api_key=settings.groq_api_key)
+        return await _call_groq(
+            prompt=prompt, system=system, api_key=settings.groq_api_key, model=settings.groq_llm_model
+        )
 
     if provider == "anthropic":
-        return await _call_anthropic(prompt=prompt, system=system, api_key=settings.anthropic_api_key)
+        return await _call_anthropic(
+            prompt=prompt, system=system, api_key=settings.anthropic_api_key, model=settings.anthropic_model
+        )
 
     if provider == "ollama":
-        return await _call_ollama(prompt=prompt, system=system, base_url=settings.ollama_base_url)
+        return await _call_ollama(
+            prompt=prompt, system=system, base_url=settings.ollama_base_url, model=settings.ollama_model
+        )
 
     raise LLMPermanentError(f"unknown llm provider: {provider}")
 
 
-async def _call_groq(prompt: str, system: str | None, api_key: str) -> str:
+async def _call_groq(prompt: str, system: str | None, api_key: str, model: str) -> str:
     if not api_key:
         raise LLMPermanentError("groq_api_key is not set")
 
@@ -87,7 +93,7 @@ async def _call_groq(prompt: str, system: str | None, api_key: str) -> str:
             response = await client.post(
                 "https://api.groq.com/openai/v1/chat/completions",
                 headers={"Authorization": f"Bearer {api_key}"},
-                json={"model": "openai/gpt-oss-20b", "messages": messages},
+                json={"model": model, "messages": messages},
             )
             response.raise_for_status()
             data = response.json()
@@ -101,7 +107,7 @@ async def _call_groq(prompt: str, system: str | None, api_key: str) -> str:
         raise LLMError(f"unexpected groq response shape: {exc}") from exc
 
 
-async def _call_anthropic(prompt: str, system: str | None, api_key: str) -> str:
+async def _call_anthropic(prompt: str, system: str | None, api_key: str, model: str) -> str:
     if not api_key:
         raise LLMPermanentError("anthropic_api_key is not set")
 
@@ -111,7 +117,7 @@ async def _call_anthropic(prompt: str, system: str | None, api_key: str) -> str:
 
     try:
         response = await client.messages.create(
-            model="claude-sonnet-4-6",
+            model=model,
             max_tokens=2000,
             system=system or "",
             messages=[{"role": "user", "content": prompt}],
@@ -127,14 +133,14 @@ async def _call_anthropic(prompt: str, system: str | None, api_key: str) -> str:
     return "".join(text_blocks).strip()
 
 
-async def _call_ollama(prompt: str, system: str | None, base_url: str) -> str:
+async def _call_ollama(prompt: str, system: str | None, base_url: str, model: str) -> str:
     full_prompt = f"{system}\n\n{prompt}" if system else prompt
 
     try:
         async with httpx.AsyncClient(timeout=120.0) as client:
             response = await client.post(
                 f"{base_url}/api/generate",
-                json={"model": "llama3", "prompt": full_prompt, "stream": False},
+                json={"model": model, "prompt": full_prompt, "stream": False},
             )
             response.raise_for_status()
             data = response.json()
