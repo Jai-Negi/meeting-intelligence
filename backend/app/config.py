@@ -23,6 +23,12 @@ class Settings(BaseSettings):
     log_file_max_bytes: int = 5_000_000
     log_file_backup_count: int = 5
 
+    # Tracing with OpenTelemetry. Off by default. When on, spans are sent over OTLP
+    # HTTP to a collector such as Arize Phoenix running locally.
+    tracing_enabled: bool = False
+    otlp_traces_endpoint: str = "http://127.0.0.1:6006/v1/traces"
+    tracing_service_name: str = "meeting-intelligence"
+
     # Database
     database_url: str = "sqlite:///./meeting_intelligence.db"
 
