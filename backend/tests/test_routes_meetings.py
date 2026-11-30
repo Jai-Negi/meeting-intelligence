@@ -516,3 +516,45 @@ def test_the_meeting_span_carries_the_upload_request_id(client, monkeypatch, spa
     asyncio.run(run_inside_a_request())
 
     assert _root(spans()).attributes["app.request_id"] == "req-upload-1"
+
+
+# reply text must never leak into errors, logs, spans or the stored meeting
+
+from app.agents import action_item_agent, decision_agent, summary_agent, timeline_agent  # noqa: E402
+
+REPLY_SENTINEL = "SENTINEL-7Q3 Priya said the merger closes Friday"
+
+
+def test_a_bad_model_reply_never_leaks_into_errors_logs_spans_or_the_meeting(client, monkeypatch, spans, caplog):
+    caplog.set_level("DEBUG")
+    job_id = _seed_meeting()
+
+    async def bad_reply(prompt, system=None):
+        return f"Here you go: {REPLY_SENTINEL} (no JSON, sorry)"
+
+    agent_modules = {
+        action_item_agent: action_item_agent.ActionItemAgent,
+        decision_agent: decision_agent.DecisionAgent,
+        summary_agent: summary_agent.SummaryAgent,
+        timeline_agent: timeline_agent.TimelineAgent,
+    }
+    for module, agent_class in agent_modules.items():
+        monkeypatch.setattr(module, "generate_completion", bad_reply)
+        monkeypatch.setattr(agent_class, "retry_backoff_seconds", 0)
+    monkeypatch.setattr(routes_meetings, "TranscriptionAgent", _fake_agent(_ok(_transcript())))
+
+    asyncio.run(routes_meetings._process_transcription(job_id, Path("standup.mp3")))
+
+    body = client.get(f"/meetings/{job_id}").json()
+    assert body["status"] == "failed"
+    assert "no JSON found in the reply" in body["error"]
+    assert "SENTINEL" not in body["error"]
+
+    parse_failures = [r for r in caplog.records if "failed to parse" in r.getMessage()]
+    assert len(parse_failures) == 4 * 3  # four agents, three attempts each
+    for record in caplog.records:
+        assert "SENTINEL" not in record.getMessage()
+        assert "SENTINEL" not in str(vars(record))
+
+    for span in spans():
+        assert "SENTINEL" not in str(dict(span.attributes)) + (span.status.description or "")
