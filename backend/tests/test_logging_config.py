@@ -184,3 +184,21 @@ def test_every_line_has_the_current_request_id(capsys):
     inside, outside = _lines(capsys.readouterr().out)
     assert inside["request_id"] == "req-42"
     assert outside["request_id"] is None
+
+
+def test_lines_inside_a_span_carry_its_trace_and_span_ids(capsys):
+    from opentelemetry.sdk.trace.export.in_memory_span_exporter import InMemorySpanExporter
+
+    from app.tracing import build_tracer_provider
+
+    provider = build_tracer_provider(InMemorySpanExporter(), "test-service")
+    setup_logging(level="INFO")
+    with provider.get_tracer("test").start_as_current_span("agent") as span:
+        logging.getLogger("app.agents").info("inside a span")
+    logging.getLogger("app").info("outside a span")
+    provider.shutdown()
+
+    inside, outside = _lines(capsys.readouterr().out)
+    assert inside["trace_id"] == format(span.get_span_context().trace_id, "032x")
+    assert inside["span_id"] == format(span.get_span_context().span_id, "016x")
+    assert outside["trace_id"] is None and outside["span_id"] is None

@@ -6,14 +6,16 @@ from logging.handlers import RotatingFileHandler
 from pathlib import Path
 
 from app.request_context import get_request_id
+from app.tracing import current_trace_ids
 
 # Attributes every LogRecord has. Anything else on a record came from
 # logger.info(..., extra={...}) and is written out as its own JSON field.
 _STANDARD_RECORD_FIELDS = set(vars(logging.LogRecord("", 0, "", 0, "", None, None))) | {"message", "asctime"}
 
-# Third party loggers that are too chatty to be useful. httpx and httpcore at
+# Third party loggers that are too chatty to be useful. urllib3 is used by the
+# trace exporter. httpx and httpcore at
 # DEBUG print full HTTP headers, including cookies, so they are held at WARNING.
-NOISY_LOGGERS = ("httpx", "httpcore", "multipart", "uvicorn.access")
+NOISY_LOGGERS = ("httpx", "httpcore", "multipart", "uvicorn.access", "urllib3")
 
 # Loggers whose records below WARNING are always dropped, even if LOG_LEVELS asks
 # for more. This keeps request and response headers out of our logs for good.
@@ -60,6 +62,15 @@ class AddRequestId(logging.Filter):
         return True
 
 
+class AddTraceIds(logging.Filter):
+    """Puts the active trace and span ids on every record, so a log line can be found in its trace."""
+
+    def filter(self, record: logging.LogRecord) -> bool:
+        if not hasattr(record, "trace_id"):
+            record.trace_id, record.span_id = current_trace_ids()
+        return True
+
+
 def parse_level(name: str) -> int:
     """Turns a level name such as "debug" into its number, or raises a clear error."""
     level = logging.getLevelName(name.strip().upper())
@@ -92,6 +103,7 @@ def setup_logging(
     formatter = JSONFormatter()
     header_filter = DropHeaderLeakingRecords()
     request_id_filter = AddRequestId()
+    trace_ids_filter = AddTraceIds()
 
     console = logging.StreamHandler(sys.stdout)
     handlers: list[logging.Handler] = [console]
@@ -106,6 +118,7 @@ def setup_logging(
         handler.setFormatter(formatter)
         handler.addFilter(header_filter)
         handler.addFilter(request_id_filter)
+        handler.addFilter(trace_ids_filter)
 
     root_logger = logging.getLogger()
     for old_handler in root_logger.handlers:
