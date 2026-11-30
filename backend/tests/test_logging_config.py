@@ -168,3 +168,19 @@ def test_noisy_loggers_are_held_at_warning():
 
     for name in NOISY_LOGGERS:
         assert logging.getLogger(name).level == logging.WARNING
+
+
+def test_every_line_has_the_current_request_id(capsys):
+    from app.request_context import request_id_var
+
+    setup_logging(level="INFO")
+    token = request_id_var.set("req-42")
+    try:
+        logging.getLogger("app.agents").info("inside a request")
+    finally:
+        request_id_var.reset(token)
+    logging.getLogger("app").info("outside a request")
+
+    inside, outside = _lines(capsys.readouterr().out)
+    assert inside["request_id"] == "req-42"
+    assert outside["request_id"] is None

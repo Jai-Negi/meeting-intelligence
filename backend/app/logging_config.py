@@ -5,6 +5,8 @@ from datetime import datetime, timezone
 from logging.handlers import RotatingFileHandler
 from pathlib import Path
 
+from app.request_context import get_request_id
+
 # Attributes every LogRecord has. Anything else on a record came from
 # logger.info(..., extra={...}) and is written out as its own JSON field.
 _STANDARD_RECORD_FIELDS = set(vars(logging.LogRecord("", 0, "", 0, "", None, None))) | {"message", "asctime"}
@@ -49,6 +51,15 @@ class DropHeaderLeakingRecords(logging.Filter):
         return not (from_http_client and record.levelno < logging.WARNING)
 
 
+class AddRequestId(logging.Filter):
+    """Puts the current request id on every record, or None outside a request."""
+
+    def filter(self, record: logging.LogRecord) -> bool:
+        if not hasattr(record, "request_id"):
+            record.request_id = get_request_id()
+        return True
+
+
 def parse_level(name: str) -> int:
     """Turns a level name such as "debug" into its number, or raises a clear error."""
     level = logging.getLevelName(name.strip().upper())
@@ -80,6 +91,7 @@ def setup_logging(
 ) -> None:
     formatter = JSONFormatter()
     header_filter = DropHeaderLeakingRecords()
+    request_id_filter = AddRequestId()
 
     console = logging.StreamHandler(sys.stdout)
     handlers: list[logging.Handler] = [console]
@@ -93,6 +105,7 @@ def setup_logging(
     for handler in handlers:
         handler.setFormatter(formatter)
         handler.addFilter(header_filter)
+        handler.addFilter(request_id_filter)
 
     root_logger = logging.getLogger()
     for old_handler in root_logger.handlers:
