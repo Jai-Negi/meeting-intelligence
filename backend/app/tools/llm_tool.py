@@ -1,9 +1,14 @@
+import json
 import logging
+import time
+from dataclasses import dataclass
 
 import httpx
+from opentelemetry.trace import SpanKind, Status, StatusCode
 
 from app.config import get_settings
 from app.errors import PermanentError, is_permanent_http_status
+from app.tracing import get_tracer
 
 logger = logging.getLogger(__name__)
 
@@ -16,10 +21,37 @@ class LLMPermanentError(LLMError, PermanentError):
     """An LLM failure that retrying cannot fix, such as a missing key or a rejected request."""
 
 
+@dataclass
+class LLMReply:
+    """What one provider call returned. Usage fields are None when a provider does not report them."""
+
+    text: str
+    model: str
+    input_tokens: int | None = None
+    output_tokens: int | None = None
+    # Hidden "thinking" tokens. They are already included in output_tokens and billed as output.
+    reasoning_tokens: int | None = None
+    finish_reason: str | None = None
+    response_id: str | None = None
+
+
 def _http_error(provider: str, exc: httpx.HTTPError) -> LLMError:
     if isinstance(exc, httpx.HTTPStatusError) and is_permanent_http_status(exc.response.status_code):
         return LLMPermanentError(f"{provider} rejected the request: {exc}")
     return LLMError(f"{provider} call failed: {exc}")
+
+
+def estimate_cost_usd(model: str, input_tokens: int | None, output_tokens: int | None) -> float | None:
+    """What the call would cost at the provider's list price, or None if the price or usage is unknown.
+
+    On Groq's free tier nothing is actually charged. The estimate shows what the
+    same traffic would cost on a paid plan.
+    """
+    prices = get_settings().llm_prices_usd_per_million_tokens.get(model)
+    if prices is None or input_tokens is None or output_tokens is None:
+        return None
+    input_price, output_price = prices
+    return (input_tokens * input_price + output_tokens * output_price) / 1_000_000
 
 
 async def generate_completion(prompt: str, system: str | None = None) -> str:
@@ -33,6 +65,9 @@ async def generate_completion(prompt: str, system: str | None = None) -> str:
     fallback is tried in order before giving up. When every provider fails,
     the error is only permanent if every failure was permanent, so a
     provider that was merely rate limited still lets the agent retry.
+
+    Each provider call gets its own trace span, so a fallback shows up as a
+    failed span followed by the one that answered.
     """
     settings = get_settings()
     chain = settings.llm_provider_chain
@@ -40,7 +75,8 @@ async def generate_completion(prompt: str, system: str | None = None) -> str:
 
     for index, provider in enumerate(chain):
         try:
-            return await _call_provider(provider, prompt=prompt, system=system)
+            reply = await _traced_call(provider, prompt=prompt, system=system, fallback_index=index)
+            return reply.text
         except LLMError as exc:
             errors.append(exc)
             if index + 1 < len(chain):
@@ -58,7 +94,109 @@ async def generate_completion(prompt: str, system: str | None = None) -> str:
     raise LLMError(message)
 
 
-async def _call_provider(provider: str, prompt: str, system: str | None) -> str:
+def _requested_model(provider: str) -> str:
+    settings = get_settings()
+    return {
+        "groq": settings.groq_llm_model,
+        "anthropic": settings.anthropic_model,
+        "ollama": settings.ollama_model,
+    }.get(provider, "unknown")
+
+
+async def _traced_call(provider: str, prompt: str, system: str | None, fallback_index: int) -> LLMReply:
+    """Calls one provider inside a span that records model, tokens, latency and cost.
+
+    Span and attribute names follow the OpenTelemetry GenAI semantic conventions
+    (gen_ai.*), which are still marked as in development and may change. Our own
+    extra attributes use the app.llm.* prefix. Prompt and reply text are only
+    recorded when TRACING_CAPTURE_CONTENT is true, because transcripts hold
+    personal details.
+    """
+    settings = get_settings()
+    requested_model = _requested_model(provider)
+
+    with get_tracer().start_as_current_span(
+        f"chat {requested_model}", kind=SpanKind.CLIENT, record_exception=False, set_status_on_exception=False
+    ) as span:
+        span.set_attribute("gen_ai.operation.name", "chat")
+        span.set_attribute("gen_ai.provider.name", provider)
+        span.set_attribute("gen_ai.request.model", requested_model)
+        span.set_attribute("app.llm.fallback_index", fallback_index)
+        if settings.tracing_capture_content:
+            span.set_attribute("gen_ai.input.messages", _input_messages_json(prompt, system))
+
+        started = time.perf_counter()
+        try:
+            reply = await _call_provider(provider, prompt=prompt, system=system)
+        except LLMError as exc:
+            latency_ms = round((time.perf_counter() - started) * 1000, 1)
+            span.set_attribute("app.llm.latency_ms", latency_ms)
+            span.set_attribute("error.type", type(exc).__name__)
+            span.set_status(Status(StatusCode.ERROR, str(exc)))
+            logger.warning(
+                "llm call failed",
+                extra={
+                    "provider": provider,
+                    "model": requested_model,
+                    "latency_ms": latency_ms,
+                    "fallback_index": fallback_index,
+                    "error_type": type(exc).__name__,
+                    "error": str(exc),
+                },
+            )
+            raise
+
+        latency_ms = round((time.perf_counter() - started) * 1000, 1)
+        cost = estimate_cost_usd(reply.model, reply.input_tokens, reply.output_tokens)
+        _record_reply(span, reply, latency_ms, cost)
+        if settings.tracing_capture_content:
+            span.set_attribute("gen_ai.output.messages", _output_messages_json(reply.text))
+
+        logger.info(
+            "llm call completed",
+            extra={
+                "provider": provider,
+                "model": reply.model,
+                "latency_ms": latency_ms,
+                "input_tokens": reply.input_tokens,
+                "output_tokens": reply.output_tokens,
+                "reasoning_tokens": reply.reasoning_tokens,
+                "estimated_cost_usd": cost,
+                "fallback_index": fallback_index,
+            },
+        )
+        return reply
+
+
+def _record_reply(span, reply: LLMReply, latency_ms: float, cost: float | None) -> None:
+    span.set_attribute("gen_ai.response.model", reply.model)
+    span.set_attribute("app.llm.latency_ms", latency_ms)
+    # OpenTelemetry attributes cannot be None, so unknown values are left off
+    optional = {
+        "gen_ai.usage.input_tokens": reply.input_tokens,
+        "gen_ai.usage.output_tokens": reply.output_tokens,
+        "app.llm.reasoning_tokens": reply.reasoning_tokens,
+        "gen_ai.response.id": reply.response_id,
+        "app.llm.estimated_cost_usd": cost,
+    }
+    for key, value in optional.items():
+        if value is not None:
+            span.set_attribute(key, value)
+    if reply.finish_reason is not None:
+        span.set_attribute("gen_ai.response.finish_reasons", [reply.finish_reason])
+
+
+def _input_messages_json(prompt: str, system: str | None) -> str:
+    messages = [{"role": "system", "content": system}] if system else []
+    messages.append({"role": "user", "content": prompt})
+    return json.dumps(messages)
+
+
+def _output_messages_json(text: str) -> str:
+    return json.dumps([{"role": "assistant", "content": text}])
+
+
+async def _call_provider(provider: str, prompt: str, system: str | None) -> LLMReply:
     settings = get_settings()
 
     if provider == "groq":
@@ -79,7 +217,7 @@ async def _call_provider(provider: str, prompt: str, system: str | None) -> str:
     raise LLMPermanentError(f"unknown llm provider: {provider}")
 
 
-async def _call_groq(prompt: str, system: str | None, api_key: str, model: str) -> str:
+async def _call_groq(prompt: str, system: str | None, api_key: str, model: str) -> LLMReply:
     if not api_key:
         raise LLMPermanentError("groq_api_key is not set")
 
@@ -98,16 +236,27 @@ async def _call_groq(prompt: str, system: str | None, api_key: str, model: str) 
             response.raise_for_status()
             data = response.json()
     except httpx.HTTPError as exc:
-        logger.error("groq call failed", extra={"error": str(exc)})
         raise _http_error("groq", exc) from exc
 
     try:
-        return data["choices"][0]["message"]["content"].strip()
+        choice = data["choices"][0]
+        text = choice["message"]["content"].strip()
     except (KeyError, IndexError) as exc:
         raise LLMError(f"unexpected groq response shape: {exc}") from exc
 
+    usage = data.get("usage") or {}
+    return LLMReply(
+        text=text,
+        model=data.get("model") or model,
+        input_tokens=usage.get("prompt_tokens"),
+        output_tokens=usage.get("completion_tokens"),
+        reasoning_tokens=(usage.get("completion_tokens_details") or {}).get("reasoning_tokens"),
+        finish_reason=choice.get("finish_reason"),
+        response_id=data.get("id"),
+    )
 
-async def _call_anthropic(prompt: str, system: str | None, api_key: str, model: str) -> str:
+
+async def _call_anthropic(prompt: str, system: str | None, api_key: str, model: str) -> LLMReply:
     if not api_key:
         raise LLMPermanentError("anthropic_api_key is not set")
 
@@ -123,17 +272,24 @@ async def _call_anthropic(prompt: str, system: str | None, api_key: str, model: 
             messages=[{"role": "user", "content": prompt}],
         )
     except Exception as exc:
-        logger.error("anthropic call failed", extra={"error": str(exc)})
         status_code = getattr(exc, "status_code", None)
         if isinstance(status_code, int) and is_permanent_http_status(status_code):
             raise LLMPermanentError(f"anthropic rejected the request: {exc}") from exc
         raise LLMError(f"anthropic call failed: {exc}") from exc
 
     text_blocks = [block.text for block in response.content if block.type == "text"]
-    return "".join(text_blocks).strip()
+    usage = getattr(response, "usage", None)
+    return LLMReply(
+        text="".join(text_blocks).strip(),
+        model=getattr(response, "model", None) or model,
+        input_tokens=getattr(usage, "input_tokens", None),
+        output_tokens=getattr(usage, "output_tokens", None),
+        finish_reason=getattr(response, "stop_reason", None),
+        response_id=getattr(response, "id", None),
+    )
 
 
-async def _call_ollama(prompt: str, system: str | None, base_url: str, model: str) -> str:
+async def _call_ollama(prompt: str, system: str | None, base_url: str, model: str) -> LLMReply:
     full_prompt = f"{system}\n\n{prompt}" if system else prompt
 
     try:
@@ -145,7 +301,12 @@ async def _call_ollama(prompt: str, system: str | None, base_url: str, model: st
             response.raise_for_status()
             data = response.json()
     except httpx.HTTPError as exc:
-        logger.error("ollama call failed", extra={"error": str(exc)})
         raise _http_error("ollama", exc) from exc
 
-    return data.get("response", "").strip()
+    return LLMReply(
+        text=data.get("response", "").strip(),
+        model=data.get("model") or model,
+        input_tokens=data.get("prompt_eval_count"),
+        output_tokens=data.get("eval_count"),
+        finish_reason=data.get("done_reason"),
+    )

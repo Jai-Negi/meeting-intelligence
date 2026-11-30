@@ -9,7 +9,7 @@ import pytest
 from app.config import get_settings
 from app.errors import PermanentError, is_permanent_http_status
 from app.tools import llm_tool
-from app.tools.llm_tool import LLMError, LLMPermanentError, generate_completion
+from app.tools.llm_tool import LLMError, LLMPermanentError, LLMReply, generate_completion
 
 
 @pytest.fixture(autouse=True)
@@ -88,7 +88,7 @@ def _fake_providers(monkeypatch, **outcomes):
             outcome = outcomes[name]
             if isinstance(outcome, Exception):
                 raise outcome
-            return outcome
+            return LLMReply(text=outcome, model=f"{name}-model")
 
         return call
 
@@ -235,3 +235,219 @@ def test_anthropic_uses_the_model_from_settings(monkeypatch):
 
     assert _complete() == "hi"
     assert sent[0]["model"] == "some-claude-model"
+
+
+# tracing, token usage and cost
+
+from opentelemetry.sdk.trace.export.in_memory_span_exporter import InMemorySpanExporter  # noqa: E402
+from opentelemetry.trace import SpanKind, StatusCode  # noqa: E402
+
+from app.config import Settings  # noqa: E402
+from app.tracing import build_tracer_provider  # noqa: E402
+
+GROQ_REPLY_WITH_USAGE = json.dumps(
+    {
+        "id": "chatcmpl-123",
+        "model": "openai/gpt-oss-20b",
+        "choices": [{"message": {"content": "the reply"}, "finish_reason": "stop"}],
+        "usage": {
+            "prompt_tokens": 1000,
+            "completion_tokens": 400,
+            "completion_tokens_details": {"reasoning_tokens": 300},
+        },
+    }
+)
+
+
+@pytest.fixture
+def spans(monkeypatch):
+    """Routes llm_tool's spans into memory and returns a function that lists the finished ones."""
+    exporter = InMemorySpanExporter()
+    provider = build_tracer_provider(exporter, "test-service")
+    monkeypatch.setattr(llm_tool, "get_tracer", lambda: provider.get_tracer("test"))
+    monkeypatch.setattr(get_settings(), "groq_llm_model", "openai/gpt-oss-20b")
+
+    def finished():
+        provider.force_flush()
+        return exporter.get_finished_spans()
+
+    yield finished
+    provider.shutdown()
+
+
+def _complete_with_system():
+    return asyncio.run(generate_completion("the transcript", system="the instructions"))
+
+
+def test_a_groq_call_records_one_client_span_with_model_tokens_latency_and_cost(monkeypatch, spans):
+    _fake_groq(monkeypatch, 200, GROQ_REPLY_WITH_USAGE)
+
+    assert _complete() == "the reply"
+
+    [span] = spans()
+    attributes = span.attributes
+    assert span.name == "chat openai/gpt-oss-20b"
+    assert span.kind == SpanKind.CLIENT
+    assert span.status.status_code == StatusCode.UNSET
+    assert attributes["gen_ai.operation.name"] == "chat"
+    assert attributes["gen_ai.provider.name"] == "groq"
+    assert attributes["gen_ai.request.model"] == "openai/gpt-oss-20b"
+    assert attributes["gen_ai.response.model"] == "openai/gpt-oss-20b"
+    assert attributes["gen_ai.response.id"] == "chatcmpl-123"
+    assert attributes["gen_ai.response.finish_reasons"] == ("stop",)
+    assert attributes["gen_ai.usage.input_tokens"] == 1000
+    assert attributes["gen_ai.usage.output_tokens"] == 400
+    assert attributes["app.llm.reasoning_tokens"] == 300
+    assert attributes["app.llm.fallback_index"] == 0
+    assert attributes["app.llm.latency_ms"] >= 0
+    # 1000 input at 0.075 plus 400 output at 0.30, per million tokens
+    assert attributes["app.llm.estimated_cost_usd"] == pytest.approx(0.000195)
+
+
+def test_prompt_and_reply_text_stay_out_of_spans_by_default(monkeypatch, spans):
+    _fake_groq(monkeypatch, 200, GROQ_REPLY_WITH_USAGE)
+
+    _complete_with_system()
+
+    [span] = spans()
+    assert "gen_ai.input.messages" not in span.attributes
+    assert "gen_ai.output.messages" not in span.attributes
+    assert not any("the transcript" in str(value) for value in span.attributes.values())
+
+
+def test_prompt_and_reply_text_are_recorded_when_content_capture_is_on(monkeypatch, spans):
+    monkeypatch.setattr(get_settings(), "tracing_capture_content", True)
+    _fake_groq(monkeypatch, 200, GROQ_REPLY_WITH_USAGE)
+
+    _complete_with_system()
+
+    [span] = spans()
+    assert json.loads(span.attributes["gen_ai.input.messages"]) == [
+        {"role": "system", "content": "the instructions"},
+        {"role": "user", "content": "the transcript"},
+    ]
+    assert json.loads(span.attributes["gen_ai.output.messages"]) == [{"role": "assistant", "content": "the reply"}]
+
+
+def test_a_reply_without_usage_leaves_tokens_and_cost_off_the_span(monkeypatch, spans):
+    _fake_groq(monkeypatch, 200)
+
+    _complete()
+
+    [span] = spans()
+    for key in ("gen_ai.usage.input_tokens", "gen_ai.usage.output_tokens", "app.llm.estimated_cost_usd"):
+        assert key not in span.attributes
+
+
+def test_a_failed_call_marks_its_span_as_an_error(monkeypatch, spans):
+    _fake_groq(monkeypatch, 503, "{}")
+
+    with pytest.raises(LLMError):
+        _complete()
+
+    [span] = spans()
+    assert span.status.status_code == StatusCode.ERROR
+    assert span.attributes["error.type"] == "LLMError"
+    assert "gen_ai.usage.input_tokens" not in span.attributes
+
+
+def test_a_fallback_shows_as_a_failed_span_then_the_span_that_answered(monkeypatch, spans):
+    _use_chain(monkeypatch, "groq", "ollama")
+    _fake_providers(monkeypatch, groq=LLMError("rate limited"), anthropic="unused", ollama="from ollama")
+
+    assert _complete() == "from ollama"
+
+    failed, answered = spans()
+    assert (failed.attributes["gen_ai.provider.name"], failed.attributes["app.llm.fallback_index"]) == ("groq", 0)
+    assert failed.status.status_code == StatusCode.ERROR
+    assert (answered.attributes["gen_ai.provider.name"], answered.attributes["app.llm.fallback_index"]) == (
+        "ollama",
+        1,
+    )
+    assert answered.status.status_code == StatusCode.UNSET
+
+
+def test_the_completed_log_line_has_usage_and_cost_but_no_text(monkeypatch, spans, caplog):
+    caplog.set_level("INFO", logger="app.tools.llm_tool")
+    _fake_groq(monkeypatch, 200, GROQ_REPLY_WITH_USAGE)
+
+    _complete_with_system()
+
+    [record] = [r for r in caplog.records if r.message == "llm call completed"]
+    assert (record.provider, record.model) == ("groq", "openai/gpt-oss-20b")
+    assert (record.input_tokens, record.output_tokens, record.reasoning_tokens) == (1000, 400, 300)
+    assert record.estimated_cost_usd == pytest.approx(0.000195)
+    assert all("the transcript" not in str(value) and "the reply" not in str(value) for value in vars(record).values())
+
+
+def test_a_failed_call_is_logged_once_with_the_error(monkeypatch, spans, caplog):
+    caplog.set_level("INFO", logger="app.tools.llm_tool")
+    _fake_groq(monkeypatch, 503, "{}")
+
+    with pytest.raises(LLMError):
+        _complete()
+
+    [record] = [r for r in caplog.records if r.name == "app.tools.llm_tool"]
+    assert record.message == "llm call failed"
+    assert record.error_type == "LLMError" and "503" in record.error
+
+
+def test_anthropic_usage_is_read_from_the_response(monkeypatch):
+    usage = SimpleNamespace(input_tokens=50, output_tokens=20)
+    response = SimpleNamespace(
+        content=[SimpleNamespace(type="text", text="hi")],
+        usage=usage,
+        model="claude-sonnet-4-6",
+        stop_reason="end_turn",
+        id="msg_1",
+    )
+
+    class _FakeClient:
+        def __init__(self, api_key):
+            async def create(**kwargs):
+                return response
+
+            self.messages = SimpleNamespace(create=create)
+
+    monkeypatch.setitem(sys.modules, "anthropic", SimpleNamespace(AsyncAnthropic=_FakeClient))
+
+    reply = asyncio.run(llm_tool._call_anthropic("p", None, api_key="k", model="claude-sonnet-4-6"))
+
+    assert (reply.input_tokens, reply.output_tokens, reply.finish_reason, reply.response_id) == (
+        50,
+        20,
+        "end_turn",
+        "msg_1",
+    )
+
+
+def test_ollama_usage_is_read_from_the_response(monkeypatch):
+    _capture_requests(
+        monkeypatch, '{"response": "hi", "model": "llama3", "prompt_eval_count": 12, "eval_count": 7, "done_reason": "stop"}'
+    )
+
+    reply = asyncio.run(llm_tool._call_ollama("p", None, base_url="http://ollama", model="llama3"))
+
+    assert (reply.text, reply.input_tokens, reply.output_tokens, reply.finish_reason) == ("hi", 12, 7, "stop")
+
+
+def test_cost_is_estimated_from_the_price_table():
+    assert llm_tool.estimate_cost_usd("openai/gpt-oss-120b", 2_000_000, 1_000_000) == pytest.approx(0.30 + 0.60)
+
+
+@pytest.mark.parametrize(
+    "model, input_tokens, output_tokens",
+    [("a-model-with-no-price", 10, 10), ("openai/gpt-oss-20b", None, 10), ("openai/gpt-oss-20b", 10, None)],
+)
+def test_cost_is_unknown_without_a_price_or_usage(model, input_tokens, output_tokens):
+    assert llm_tool.estimate_cost_usd(model, input_tokens, output_tokens) is None
+
+
+def test_the_price_table_can_be_replaced_from_the_environment(monkeypatch):
+    monkeypatch.setenv("LLM_PRICES_USD_PER_MILLION_TOKENS", '{"my-model": [1.5, 2.5]}')
+
+    assert Settings(_env_file=None).llm_prices_usd_per_million_tokens == {"my-model": (1.5, 2.5)}
+
+
+def test_content_capture_is_off_by_default():
+    assert Settings.model_fields["tracing_capture_content"].default is False
