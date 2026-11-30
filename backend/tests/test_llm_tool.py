@@ -1,4 +1,7 @@
 import asyncio
+import json
+import sys
+from types import SimpleNamespace
 
 import httpx
 import pytest
@@ -177,3 +180,58 @@ def test_an_unknown_fallback_does_not_hide_a_working_one(monkeypatch):
     _fake_providers(monkeypatch, groq="from groq", anthropic="unused", ollama="unused")
 
     assert _complete() == "from groq"
+
+
+def _capture_requests(monkeypatch, body):
+    """Fakes the network and returns the list that each request's JSON body is added to."""
+    sent = []
+    real_client = httpx.AsyncClient
+
+    def handler(request):
+        sent.append(json.loads(request.content))
+        return httpx.Response(200, content=body)
+
+    def client_factory(**kwargs):
+        return real_client(transport=httpx.MockTransport(handler), **kwargs)
+
+    monkeypatch.setattr(llm_tool.httpx, "AsyncClient", client_factory)
+    return sent
+
+
+def test_groq_uses_the_model_from_settings(monkeypatch):
+    monkeypatch.setattr(get_settings(), "groq_llm_model", "some-groq-model")
+    sent = _capture_requests(monkeypatch, '{"choices": [{"message": {"content": "hi"}}]}')
+
+    _complete()
+
+    assert sent[0]["model"] == "some-groq-model"
+
+
+def test_ollama_uses_the_model_from_settings(monkeypatch):
+    monkeypatch.setattr(get_settings(), "llm_provider", "ollama")
+    monkeypatch.setattr(get_settings(), "ollama_model", "some-ollama-model")
+    sent = _capture_requests(monkeypatch, '{"response": "hi"}')
+
+    assert _complete() == "hi"
+    assert sent[0]["model"] == "some-ollama-model"
+
+
+def test_anthropic_uses_the_model_from_settings(monkeypatch):
+    monkeypatch.setattr(get_settings(), "llm_provider", "anthropic")
+    monkeypatch.setattr(get_settings(), "anthropic_api_key", "test-key")
+    monkeypatch.setattr(get_settings(), "anthropic_model", "some-claude-model")
+    sent = []
+
+    class _FakeMessages:
+        async def create(self, **kwargs):
+            sent.append(kwargs)
+            return SimpleNamespace(content=[SimpleNamespace(type="text", text="hi")])
+
+    class _FakeClient:
+        def __init__(self, api_key):
+            self.messages = _FakeMessages()
+
+    monkeypatch.setitem(sys.modules, "anthropic", SimpleNamespace(AsyncAnthropic=_FakeClient))
+
+    assert _complete() == "hi"
+    assert sent[0]["model"] == "some-claude-model"
