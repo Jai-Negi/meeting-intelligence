@@ -46,4 +46,9 @@ def parse_json_reply(raw: str) -> Any:
         except (json.JSONDecodeError, RecursionError):
             continue
 
-    raise JSONReplyError(f"no JSON found in the reply: {text[:80]!r}")
+    # The message gives the reason and the length but never the reply itself,
+    # because the reply is built from the transcript and this message ends up in
+    # logs and in the meeting's error field.
+    if not text:
+        raise JSONReplyError("the reply was empty")
+    raise JSONReplyError(f"no JSON found in the reply ({len(text)} characters)")

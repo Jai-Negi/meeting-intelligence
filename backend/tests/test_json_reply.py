@@ -41,3 +41,25 @@ def test_replies_without_json_raise(raw):
 def test_a_reply_full_of_stray_brackets_gives_up_quickly():
     with pytest.raises(JSONReplyError):
         parse_json_reply("[" * 10_000)
+
+
+SENTINEL = "SENTINEL-7Q3 Priya said the merger closes Friday"
+
+
+@pytest.mark.parametrize(
+    "raw",
+    [SENTINEL, f"Sure! {SENTINEL}", f"```json\n{SENTINEL}\n```", f"[{SENTINEL}", f"{{{SENTINEL}"],
+)
+def test_the_error_describes_the_failure_without_quoting_the_reply(raw):
+    with pytest.raises(JSONReplyError) as exc:
+        parse_json_reply(raw)
+
+    message = str(exc.value)
+    assert "SENTINEL" not in message and "Priya" not in message
+    assert "no JSON found" in message
+    assert "characters" in message
+
+
+def test_an_empty_reply_says_it_was_empty():
+    with pytest.raises(JSONReplyError, match="^the reply was empty$"):
+        parse_json_reply("   ")
