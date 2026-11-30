@@ -24,6 +24,11 @@ class Settings(BaseSettings):
     llm_provider: str = "groq"
     # Comma separated providers to try, in order, when the main one fails
     llm_fallback_providers: str = ""
+    # Model used by each provider. Provider model ids change over time, so they
+    # live in settings rather than code.
+    groq_llm_model: str = "openai/gpt-oss-20b"
+    anthropic_model: str = "claude-sonnet-4-6"
+    ollama_model: str = "llama3"
 
     # Whisper
     whisper_model_size: str = "base"
