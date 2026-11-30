@@ -28,6 +28,12 @@ class Settings(BaseSettings):
     tracing_enabled: bool = False
     otlp_traces_endpoint: str = "http://127.0.0.1:6006/v1/traces"
     tracing_service_name: str = "meeting-intelligence"
+    # How long one export may take, retries included, before the batch is dropped.
+    # Short, so a stopped collector cannot delay shutdown for long.
+    otlp_export_timeout_seconds: float = 2.0
+    # Record prompt and reply text on LLM spans. Off by default because transcripts
+    # hold personal details. Turn on only for local debugging.
+    tracing_capture_content: bool = False
 
     # Database
     database_url: str = "sqlite:///./meeting_intelligence.db"
@@ -44,6 +50,18 @@ class Settings(BaseSettings):
     groq_llm_model: str = "openai/gpt-oss-20b"
     anthropic_model: str = "claude-sonnet-4-6"
     ollama_model: str = "llama3"
+
+    # List prices in US dollars per million tokens, as (input, output), used to
+    # estimate the cost of each call. Groq's free tier charges nothing, so for Groq
+    # this is what the same traffic would cost on a paid plan. Prices taken from
+    # the Groq model pages and the Anthropic pricing page on 1 December 2026.
+    # A model missing from this table gets no cost estimate.
+    llm_prices_usd_per_million_tokens: dict[str, tuple[float, float]] = {
+        "openai/gpt-oss-20b": (0.075, 0.30),
+        "openai/gpt-oss-120b": (0.15, 0.60),
+        "qwen/qwen3.8-27b": (0.80, 4.00),
+        "claude-sonnet-4-6": (3.00, 15.00),
+    }
 
     # Whisper
     whisper_model_size: str = "base"
