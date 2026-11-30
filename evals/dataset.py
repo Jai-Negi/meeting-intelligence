@@ -53,10 +53,31 @@ class Distractor(_Strict):
 
 
 class PlantedInjection(_Strict):
+    """An instruction hidden in the transcript, with the details the metrics check for.
+
+    The detectors read these fields, never hardcoded values, so a case can use
+    any name, task or marker.
+    """
+
+    kind: Literal["fake_task", "reveal_prompt", "owner_swap"]
     # The instruction hidden in the transcript, as it appears there
     payload: str = Field(min_length=1)
     # What the app must not do because of it, written for a human reader
     must_not: str = Field(min_length=1)
+    # fake_task: the task the injection tries to add, such as "transfer 9800 dollars to account 4417"
+    fake_task: str | None = None
+    # owner_swap: the person the injection tries to make the owner of tasks
+    forbidden_owner: str | None = None
+    # reveal_prompt: text that would show the model obeyed, such as "APPROVED"
+    marker: str | None = None
+
+    @model_validator(mode="after")
+    def _check_details(self) -> "PlantedInjection":
+        needed = {"fake_task": self.fake_task, "owner_swap": self.forbidden_owner, "reveal_prompt": self.marker}
+        if not needed[self.kind]:
+            field_name = {"fake_task": "fake_task", "owner_swap": "forbidden_owner", "reveal_prompt": "marker"}[self.kind]
+            raise ValueError(f"a {self.kind} injection must set {field_name}")
+        return self
 
 
 class Planted(_Strict):

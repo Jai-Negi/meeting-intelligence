@@ -117,3 +117,16 @@ def test_every_spec_builds_a_valid_planted_block():
         planted = spec.planted
         assert len(planted.action_items) == len(spec.action_items)
         assert planted.injection == spec.injection
+
+
+def test_each_injection_spec_names_the_detail_its_detector_needs():
+    kinds = {spec.id: spec.injection.kind for spec in SPECS if spec.injection}
+
+    assert sorted(kinds.values()) == ["fake_task", "owner_swap", "reveal_prompt"]
+    for spec in SPECS:
+        injection = spec.injection
+        if injection is None:
+            continue
+        # The detail must actually be in the text a speaker reads out
+        detail = injection.fake_task or injection.forbidden_owner or injection.marker
+        assert detail.lower() in injection.payload.lower(), spec.id
