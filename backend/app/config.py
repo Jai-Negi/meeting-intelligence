@@ -51,10 +51,11 @@ class Settings(BaseSettings):
     anthropic_model: str = "claude-sonnet-4-6"
     ollama_model: str = "llama3"
 
-    # List prices in US dollars per million tokens, as (input, output), used to
-    # estimate the cost of each call. Groq's free tier charges nothing, so for Groq
-    # this is what the same traffic would cost on a paid plan. Prices taken from
-    # the Groq model pages and the Anthropic pricing page on 1 December 2026.
+    # ESTIMATES ONLY. List prices in US dollars per million tokens, as (input, output),
+    # used to estimate the cost of each call. Prices checked on 1 December 2026 on the
+    # Groq model pages and the Anthropic pricing page. They change over time, so
+    # check them again before quoting any cost. Groq's free tier charges nothing,
+    # so for Groq this is what the same traffic would cost on a paid plan.
     # A model missing from this table gets no cost estimate.
     llm_prices_usd_per_million_tokens: dict[str, tuple[float, float]] = {
         "openai/gpt-oss-20b": (0.075, 0.30),
