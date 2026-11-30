@@ -171,6 +171,10 @@ def run_judges(cases: list[Case], run_dir: Path, runner: JudgeRunner) -> dict:
             result[model] = {"cases": len(scored)}
             if scored:
                 result[model].update({name: round(mean(s[name] for s in scored), 2) for name in scored[0]})
+            # Reported next to faithfulness: the verdicts react to faults more than the 1 to 5 scores do
+            verdicts = [value for c in per_case if c["source"] == source and model in judgements[c["case_id"]]
+                        for value in judgements[c["case_id"]][model]["item_supported"].values() if value is not None]
+            result[model]["items_supported_share"] = ratio(sum(verdicts), len(verdicts))
         return result
 
     generated = [c for c in per_case if "planted" in c]

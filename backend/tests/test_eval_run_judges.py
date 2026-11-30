@@ -47,9 +47,9 @@ AGENTS = {
 
 def _answer(u1=True, score=4, supported=True):
     return {
-        "a_item_verdicts": {"A1": {"a_reason": "r", "b_supported": supported}},
-        "b_uncertain_verdicts": {"U1": {"a_reason": "r", "b_answer": u1}},
-        "c_missing_items": [], "d_email_problems": [],
+        "b_item_verdicts": {"A1": {"a_reason": "r", "b_supported": supported}},
+        "c_uncertain_verdicts": {"U1": {"a_reason": "r", "b_answer": u1}},
+        "a_transcript_commitments": [], "d_email_problems": [],
         "e_score_reasons": {name: "r" for name in SCORE_NAMES},
         "z_scores": {name: score for name in SCORE_NAMES},
     }
@@ -196,8 +196,8 @@ def test_a_planted_item_can_only_be_matched_once_even_if_two_items_are_settled_a
     run_dir.mkdir()
     (run_dir / "case_93_gen.json").write_text(json.dumps({"agents": agents}))
     both_yes = _answer()
-    both_yes["a_item_verdicts"]["A2"] = {"a_reason": "r", "b_supported": True}
-    both_yes["b_uncertain_verdicts"]["U2"] = {"a_reason": "r", "b_answer": True}
+    both_yes["b_item_verdicts"]["A2"] = {"a_reason": "r", "b_supported": True}
+    both_yes["c_uncertain_verdicts"]["U2"] = {"a_reason": "r", "b_answer": True}
     client = _FakeClient({JUDGE_A: both_yes, JUDGE_B: both_yes})
     runner = run_judges.JudgeRunner(client, judges=(JUDGE_A, JUDGE_B), cache_dir=tmp_path / "cache")
 
@@ -207,3 +207,14 @@ def test_a_planted_item_can_only_be_matched_once_even_if_two_items_are_settled_a
     tasks = summary["precision_recall_with_settled_items"]["action_items"]
     assert tasks["precision"] == {"rate": 0.5, "count": 1, "total": 2}
     assert tasks["recall"] == {"rate": 1.0, "count": 1, "total": 1}
+
+
+def test_the_share_of_items_marked_supported_sits_next_to_the_scores(tmp_path):
+    client = _FakeClient({JUDGE_A: _answer(supported=True), JUDGE_B: _answer(supported=False)})
+
+    summary, _ = _run(tmp_path, client, [_generated()])
+
+    generated = summary["mean_scores"]["generated"]
+    assert generated[JUDGE_A]["items_supported_share"] == {"rate": 1.0, "count": 1, "total": 1}
+    assert generated[JUDGE_B]["items_supported_share"] == {"rate": 0.0, "count": 0, "total": 1}
+    assert "faithfulness" in generated[JUDGE_A]
