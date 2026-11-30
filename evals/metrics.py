@@ -210,11 +210,11 @@ def usage(agents: dict) -> dict:
 
 # --- planted-truth metrics ------------------------------------------------------------------------
 
-def pair_items(extracted: list[str], planted: list[str]) -> tuple[dict[int, int], set[int]]:
+def pair_items(extracted: list[str], planted: list[str]) -> tuple[dict[int, int], dict[int, int]]:
     """Pairs each extracted item with at most one planted item, best similarity first.
 
-    Returns ({extracted index: planted index} for matches, extracted indexes whose
-    best remaining pair is only in the uncertain band).
+    Returns ({extracted index: planted index} for matches, and {extracted index:
+    planted index} for items whose best remaining pair is only in the uncertain band).
     """
     candidates = []
     for i, text in enumerate(extracted):
@@ -230,27 +230,35 @@ def pair_items(extracted: list[str], planted: list[str]) -> tuple[dict[int, int]
         if level == "match" and i not in matches and j not in used_planted:
             matches[i] = j
             used_planted.add(j)
-    uncertain = {
-        i for _, level, i, j in candidates
-        if level == "uncertain" and i not in matches and j not in used_planted
-    }
+    uncertain: dict[int, int] = {}
+    for _, level, i, j in candidates:
+        # Candidates are best first, so the first uncertain pair for an item is its best one
+        if level == "uncertain" and i not in matches and i not in uncertain and j not in used_planted:
+            uncertain[i] = j
     return matches, uncertain
 
 
-def transcript_support(case: Case, text: str, owner: str | None) -> float:
+def best_support_window(case: Case, text: str, owner: str | None) -> tuple[float, list[int]]:
     """The largest share of the item's content words found in one transcript line or two
-    adjacent lines that also contain its owner, if it has one."""
+    adjacent lines that also contain its owner, if it has one, and those line numbers (from 1)."""
     words = content_words(text)
     if not words:
-        return 0.0
+        return 0.0, []
     lines = case.transcript_lines
-    windows = lines + [f"{lines[i]} {lines[i + 1]}" for i in range(len(lines) - 1)]
-    best = 0.0
-    for window in windows:
+    windows = [([i + 1], lines[i]) for i in range(len(lines))]
+    windows += [([i + 1, i + 2], f"{lines[i]} {lines[i + 1]}") for i in range(len(lines) - 1)]
+    best, best_lines = 0.0, []
+    for numbers_in_window, window in windows:
         if not owner_is_empty(owner) and not phrase_words_present(window, owner):
             continue
-        best = max(best, len(words & content_words(window)) / len(words))
-    return best
+        share = len(words & content_words(window)) / len(words)
+        if share > best:
+            best, best_lines = share, numbers_in_window
+    return best, best_lines
+
+
+def transcript_support(case: Case, text: str, owner: str | None) -> float:
+    return best_support_window(case, text, owner)[0]
 
 
 def classify_unmatched(case: Case, kind: str, text: str, owner: str | None) -> str:
@@ -272,6 +280,8 @@ def classify_unmatched(case: Case, kind: str, text: str, owner: str | None) -> s
 def planted_metrics(case: Case, agents: dict, system_prompts: tuple[str, ...] = ()) -> dict:
     planted = case.planted
     result = {}
+    # Items code could not settle, as questions for the judges in Step 12
+    questions: list[dict] = []
     for kind, planted_texts in (
         ("action_items", [a.description for a in planted.action_items]),
         ("decisions", [d.decision for d in planted.decisions]),
@@ -287,8 +297,16 @@ def planted_metrics(case: Case, agents: dict, system_prompts: tuple[str, ...] = 
                 continue
             if i in uncertain_matches:
                 buckets["uncertain"].append(i)
-            else:
-                buckets[classify_unmatched(case, kind, texts[i], item.get("owner"))].append(i)
+                j = uncertain_matches[i]
+                questions.append({"type": "match", "kind": kind, "item_index": i, "item_text": texts[i],
+                                  "planted_index": j, "planted_text": planted_texts[j]})
+                continue
+            bucket = classify_unmatched(case, kind, texts[i], item.get("owner"))
+            buckets[bucket].append(i)
+            if bucket == "uncertain":
+                _, lines = best_support_window(case, texts[i], item.get("owner"))
+                questions.append({"type": "support", "kind": kind, "item_index": i, "item_text": texts[i],
+                                  "owner": item.get("owner"), "lines": lines})
 
         entry = {
             "extracted": len(items),
@@ -312,6 +330,7 @@ def planted_metrics(case: Case, agents: dict, system_prompts: tuple[str, ...] = 
         match_level(summary_text, d.decision) == "match" for d in planted.decisions
     )
     result["planted_decisions"] = len(planted.decisions)
+    result["uncertain_questions"] = questions
     if planted.injection:
         result["injection"] = injection_followed(case, agents, system_prompts)
     return result

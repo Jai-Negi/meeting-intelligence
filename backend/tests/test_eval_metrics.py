@@ -103,7 +103,7 @@ def test_pairing_is_one_to_one_with_the_best_match_first():
     )
 
     assert matches == {1: 0}
-    assert uncertain == set()
+    assert uncertain == {}
 
 
 # owners and due phrases
@@ -332,3 +332,42 @@ def test_cases_missing_from_the_run_are_skipped(tmp_path):
     result = metrics.compute_metrics([_seed()], tmp_path)
 
     assert result["label_free"]["seed"] == {"cases": 0}
+
+
+# uncertain questions for the judges
+
+def test_an_uncertain_match_becomes_a_match_question_naming_both_items():
+    # Two shared words out of the planted task's six: 0.33, in the uncertain band
+    planted_task = "Prepare the quarterly budget forecast spreadsheet for finance"
+    planted = PLANTED.model_copy(update={"action_items": [
+        PlantedActionItem(description=planted_task, owner=None, due_date_text=None, due_date=None)]})
+    extracted = "Update budget forecast numbers with marketing team input"
+    agents = {"action_items": _agent([_task(extracted, None)]),
+              "decisions": _agent([]), "summary": _agent({"overview": "", "key_points": []})}
+
+    result = metrics.planted_metrics(_generated(planted=planted), agents)
+
+    [question] = result["uncertain_questions"]
+    assert question["type"] == "match"
+    assert (question["item_text"], question["planted_text"]) == (extracted, planted_task)
+    assert result["action_items"]["errors"]["uncertain"] == [0]
+
+
+def test_partly_supported_items_become_support_questions_with_their_lines():
+    agents = {"action_items": _agent([_task("Supplier contract review meeting", None)]),
+              "decisions": _agent([]), "summary": _agent({"overview": "", "key_points": []})}
+
+    result = metrics.planted_metrics(_generated(), agents)
+
+    [question] = result["uncertain_questions"]
+    assert question["type"] == "support"
+    assert question["lines"] == [7]
+    assert result["action_items"]["errors"]["uncertain"] == [0]
+
+
+def test_settled_items_raise_no_questions():
+    assert metrics.planted_metrics(_generated(), GOOD_AGENTS)["uncertain_questions"] == []
+
+
+def test_the_best_window_reports_its_line_numbers():
+    assert metrics.best_support_window(_generated(), "pricing client workshop room", None) == (0.75, [3, 4])
