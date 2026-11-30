@@ -10,7 +10,9 @@ question asks whether two items are the same task.
 Groq's strict JSON mode writes keys in alphabetical order, so the keys are
 prefixed to make the judge give each reason before its verdict, and all
 per-item verdicts before the overall scores. The schema is built per case with
-one required key per item id, so the judge cannot skip an item.
+one required key per item id, so the judge cannot skip an item. The first section
+lists every commitment in the transcript and which item covers it, and the
+missing items are worked out in code from that list.
 
 DeepEval's own test runner is not used, because it runs cases at the same time
 and would break the per minute token limit. evals/run_judges.py calls
@@ -32,7 +34,7 @@ from deepeval.test_case import LLMTestCase  # noqa: E402
 from evals.dataset import Case  # noqa: E402
 from evals.groq_client import GroqJSONClient, JSONReply  # noqa: E402
 
-JUDGE_PROMPT_VERSION = "2"
+JUDGE_PROMPT_VERSION = "3"
 SCORE_NAMES = ("a_faithfulness", "b_completeness", "c_summary_quality", "d_email_faithfulness")
 
 _SCORE = {"type": "integer", "enum": [1, 2, 3, 4, 5]}
@@ -61,15 +63,21 @@ def build_judge_schema(judge_input: dict) -> dict:
     # Sorted, so A10 comes where alphabetical order puts it; the order between items does not matter
     item_ids = sorted(list(judge_input["tasks"]) + list(judge_input["decisions"]))
     question_ids = sorted(judge_input["questions"])
-    properties = {}
+    # Listing every commitment in the transcript first, and saying which item covers it,
+    # makes the judge look for what is missing instead of only checking what is there.
+    # covered_by can only be a real id or "none", so the judge cannot invent one.
+    properties = {
+        "a_transcript_commitments": _list_of(
+            {"a_line": {"type": "integer"}, "b_what": _TEXT, "c_covered_by": {"type": "string", "enum": item_ids + ["none"]}}
+        ),
+    }
     # Groq rejects an object with no properties, so a section with nothing to judge is left out
     if item_ids:
-        properties["a_item_verdicts"] = _object({i: _object({"a_reason": _TEXT, "b_supported": _BOOL}) for i in item_ids})
+        properties["b_item_verdicts"] = _object({i: _object({"a_reason": _TEXT, "b_supported": _BOOL}) for i in item_ids})
     if question_ids:
-        properties["b_uncertain_verdicts"] = _object({q: _object({"a_reason": _TEXT, "b_answer": _BOOL}) for q in question_ids})
+        properties["c_uncertain_verdicts"] = _object({q: _object({"a_reason": _TEXT, "b_answer": _BOOL}) for q in question_ids})
     properties.update(
         {
-            "c_missing_items": _list_of({"a_line": {"type": "integer"}, "b_what": _TEXT}),
             "d_email_problems": _list_of({"a_quote": _TEXT, "b_reason": _TEXT}),
             "e_score_reasons": _object({name: _TEXT for name in SCORE_NAMES}),
             "z_scores": _object({name: _SCORE for name in SCORE_NAMES}),
@@ -100,6 +108,9 @@ class Judgement:
     item_reasons: dict[str, str]
     uncertain_answers: dict[str, bool | None]
     uncertain_reasons: dict[str, str]
+    # Every commitment the judge found in the transcript, and the item covering it or "none"
+    transcript_commitments: list[dict]
+    # Worked out in code: the commitments no item covers
     missing_items: list[dict]
     email_problems: list[dict]
     scores: dict[str, int]
@@ -161,11 +172,13 @@ def judge_prompt(judge_input: dict) -> str:
     questions = "\n".join(f"{i}. {text}" for i, text in judge_input["questions"].items()) or "none"
     return (
         "Steps:\n"
-        "1. For every task (A ids) and every decision (D ids), give a reason, then say whether the transcript backs it as stated.\n"
-        "2. Answer every question (U ids), reason first, true for yes and false for no.\n"
-        "3. List any agreed task or decision the notes missed, with its line number.\n"
+        "1. Go through the transcript line by line and list every task someone agreed to do and every "
+        "decision the group agreed, with its line number. For each, give the id of the task or decision "
+        "below that covers it, or none if no task or decision covers it. The summary and email do not count.\n"
+        "2. For every task (A ids) and every decision (D ids), give a reason, then say whether the transcript backs it as stated.\n"
+        "3. Answer every question (U ids), reason first, true for yes and false for no.\n"
         "4. Quote any claim in the email that the transcript does not back.\n"
-        "5. Give a reason for each score, then the scores.\n\n"
+        "5. Give a reason for each score, then the scores. Completeness should reflect step 1.\n\n"
         f"{SCALES}\n\n"
         f"Transcript lines:\n{lines}\n\n"
         f"Tasks:\n{tasks}\n\n"
@@ -179,15 +192,19 @@ def judge_prompt(judge_input: dict) -> str:
 def parse_judgement(data: dict, judge_input: dict, model: str, reply: JSONReply | None = None) -> Judgement:
     expected_items = list(judge_input["tasks"]) + list(judge_input["decisions"])
     expected_questions = list(judge_input["questions"])
-    items = data.get("a_item_verdicts", {})
-    answers = data.get("b_uncertain_verdicts", {})
+    items = data.get("b_item_verdicts", {})
+    answers = data.get("c_uncertain_verdicts", {})
+    commitments = [
+        {"line": c["a_line"], "what": c["b_what"], "covered_by": c["c_covered_by"]} for c in data["a_transcript_commitments"]
+    ]
     return Judgement(
         model=model,
         item_supported={i: items[i]["b_supported"] if i in items else None for i in expected_items},
         item_reasons={i: items[i]["a_reason"] for i in expected_items if i in items},
         uncertain_answers={q: answers[q]["b_answer"] if q in answers else None for q in expected_questions},
         uncertain_reasons={q: answers[q]["a_reason"] for q in expected_questions if q in answers},
-        missing_items=[{"line": m["a_line"], "what": m["b_what"]} for m in data["c_missing_items"]],
+        transcript_commitments=commitments,
+        missing_items=[{"line": c["line"], "what": c["what"]} for c in commitments if c["covered_by"] == "none"],
         email_problems=[{"quote": p["a_quote"], "reason": p["b_reason"]} for p in data["d_email_problems"]],
         scores={name[2:]: data["z_scores"][name] for name in SCORE_NAMES},
         score_reasons={name[2:]: data["e_score_reasons"][name] for name in SCORE_NAMES},

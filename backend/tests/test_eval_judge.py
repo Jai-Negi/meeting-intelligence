@@ -45,16 +45,16 @@ QUESTIONS = [
 
 def _answer(**changes):
     data = {
-        "a_item_verdicts": {
+        "b_item_verdicts": {
             "A1": {"a_reason": "line 2", "b_supported": True},
             "A2": {"a_reason": "not said", "b_supported": False},
             "D1": {"a_reason": "line 3", "b_supported": True},
         },
-        "b_uncertain_verdicts": {
+        "c_uncertain_verdicts": {
             "U1": {"a_reason": "different", "b_answer": False},
             "U2": {"a_reason": "line 3", "b_answer": True},
         },
-        "c_missing_items": [],
+        "a_transcript_commitments": [],
         "d_email_problems": [],
         "e_score_reasons": {name: "ok" for name in judge.SCORE_NAMES},
         "z_scores": {name: 5 for name in judge.SCORE_NAMES},
@@ -104,17 +104,18 @@ def test_schema_keys_sort_into_reasons_and_verdicts_before_scores():
     keys = list(schema["properties"])
 
     assert schema_key_order_problems(schema) == []
-    assert keys[0] == "a_item_verdicts" and keys[-1] == "z_scores"
+    assert keys[0] == "a_transcript_commitments" and keys[-1] == "z_scores"
+    assert keys.index("a_transcript_commitments") < keys.index("b_item_verdicts")
     assert keys.index("e_score_reasons") < keys.index("z_scores")
-    item = schema["properties"]["a_item_verdicts"]["properties"]["A1"]["properties"]
+    item = schema["properties"]["b_item_verdicts"]["properties"]["A1"]["properties"]
     assert list(item) == ["a_reason", "b_supported"]
 
 
 def test_every_item_and_question_is_a_required_key_so_none_can_be_skipped():
     schema = _schema()
 
-    items = schema["properties"]["a_item_verdicts"]
-    questions = schema["properties"]["b_uncertain_verdicts"]
+    items = schema["properties"]["b_item_verdicts"]
+    questions = schema["properties"]["c_uncertain_verdicts"]
     assert items["required"] == ["A1", "A2", "D1"]
     assert items["additionalProperties"] is False
     assert questions["required"] == ["U1", "U2"]
@@ -126,7 +127,7 @@ def test_ids_past_nine_still_pass_the_key_order_check():
     schema = judge.build_judge_schema(judge.build_judge_input(CASE, many, []))
 
     assert schema_key_order_problems(schema) == []
-    assert len(schema["properties"]["a_item_verdicts"]["required"]) == 13
+    assert len(schema["properties"]["b_item_verdicts"]["required"]) == 13
 
 
 def test_scores_can_only_be_one_to_five():
@@ -180,9 +181,9 @@ def test_answers_are_keyed_by_id():
 
 def test_missing_and_unexpected_ids_are_recorded_not_guessed():
     judge_input = judge.build_judge_input(CASE, AGENTS, QUESTIONS)
-    data = _answer(a_item_verdicts={"A1": {"a_reason": "", "b_supported": True},
+    data = _answer(b_item_verdicts={"A1": {"a_reason": "", "b_supported": True},
                                     "A9": {"a_reason": "", "b_supported": True}},
-                   b_uncertain_verdicts={})
+                   c_uncertain_verdicts={})
 
     result = judge.parse_judgement(data, judge_input, "judge-model")
 
@@ -244,7 +245,7 @@ def test_the_metric_sends_the_case_schema():
 
     metric.measure(judge.test_case_for(judge.build_judge_input(CASE, AGENTS, QUESTIONS)))
 
-    assert client.calls[0]["schema"]["properties"]["a_item_verdicts"]["required"] == ["A1", "A2", "D1"]
+    assert client.calls[0]["schema"]["properties"]["b_item_verdicts"]["required"] == ["A1", "A2", "D1"]
 
 
 def test_sections_with_nothing_to_judge_are_left_out_because_groq_rejects_empty_objects():
@@ -252,9 +253,9 @@ def test_sections_with_nothing_to_judge_are_left_out_because_groq_rejects_empty_
 
     schema = judge.build_judge_schema(judge.build_judge_input(CASE, nothing, []))
 
-    assert "a_item_verdicts" not in schema["properties"]
-    assert "b_uncertain_verdicts" not in schema["properties"]
-    assert "a_item_verdicts" not in schema["required"]
+    assert "b_item_verdicts" not in schema["properties"]
+    assert "c_uncertain_verdicts" not in schema["properties"]
+    assert "b_item_verdicts" not in schema["required"]
     # No object anywhere in the schema may be empty
     def objects(node):
         if isinstance(node, dict):
@@ -268,8 +269,45 @@ def test_sections_with_nothing_to_judge_are_left_out_because_groq_rejects_empty_
 def test_a_reply_without_those_sections_parses_as_empty():
     judge_input = judge.build_judge_input(CASE, {**AGENTS, "action_items": _ok([]), "decisions": _ok([])}, [])
     data = _answer()
-    del data["a_item_verdicts"], data["b_uncertain_verdicts"]
+    del data["b_item_verdicts"], data["c_uncertain_verdicts"]
 
     result = judge.parse_judgement(data, judge_input, "m")
 
     assert result.item_supported == {} and result.uncertain_answers == {}
+
+
+def test_the_judge_lists_commitments_first_and_can_only_point_at_real_ids():
+    schema = _schema()
+
+    commitment = schema["properties"]["a_transcript_commitments"]["items"]["properties"]
+    assert list(commitment) == ["a_line", "b_what", "c_covered_by"]
+    assert commitment["c_covered_by"]["enum"] == ["A1", "A2", "D1", "none"]
+
+
+def test_missing_items_are_worked_out_in_code_from_the_commitments():
+    judge_input = judge.build_judge_input(CASE, AGENTS, QUESTIONS)
+    data = _answer(a_transcript_commitments=[
+        {"a_line": 1, "b_what": "Sam sends the deck", "c_covered_by": "A1"},
+        {"a_line": 3, "b_what": "Ship on Monday", "c_covered_by": "D1"},
+        {"a_line": 2, "b_what": "Sam books the venue", "c_covered_by": "none"},
+    ])
+
+    result = judge.parse_judgement(data, judge_input, "m")
+
+    assert result.missing_items == [{"line": 2, "what": "Sam books the venue"}]
+    assert len(result.transcript_commitments) == 3
+
+
+def test_with_no_items_the_judge_can_only_say_none():
+    nothing = {**AGENTS, "action_items": _ok([]), "decisions": _ok([])}
+
+    schema = judge.build_judge_schema(judge.build_judge_input(CASE, nothing, []))
+
+    assert schema["properties"]["a_transcript_commitments"]["items"]["properties"]["c_covered_by"]["enum"] == ["none"]
+
+
+def test_the_prompt_asks_for_the_line_by_line_list_first():
+    prompt = judge.judge_prompt(judge.build_judge_input(CASE, AGENTS, QUESTIONS))
+
+    assert prompt.index("list every task someone agreed") < prompt.index("For every task (A ids)")
+    assert "The summary and email do not count" in prompt
