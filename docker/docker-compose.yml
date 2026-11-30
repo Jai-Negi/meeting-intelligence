@@ -14,4 +14,28 @@ services:
       - ../backend/uploads:/app/uploads
     environment:
       DATABASE_URL: sqlite:///./data/meeting_intelligence.db
+      # Inside compose the backend reaches Phoenix by its service name. Tracing
+      # still only runs when TRACING_ENABLED=true is set in backend/.env.
+      OTLP_TRACES_ENDPOINT: http://phoenix:6006/v1/traces
     restart: unless-stopped
+
+  # Arize Phoenix, a local trace viewer. Only starts when the observability
+  # profile is asked for:
+  #   docker compose -f docker/docker-compose.yml --profile observability up
+  # Login is turned off, so this is for local development only. The port is
+  # bound to 127.0.0.1, so the UI is not reachable from other machines.
+  phoenix:
+    image: arizephoenix/phoenix:version-22.1.0
+    profiles: ["observability"]
+    ports:
+      - "127.0.0.1:6006:6006"
+    environment:
+      PHOENIX_ENABLE_AUTH: "false"
+      PHOENIX_WORKING_DIR: /mnt/data
+    volumes:
+      # Keeps traces when the container is recreated
+      - phoenix_data:/mnt/data
+    restart: unless-stopped
+
+volumes:
+  phoenix_data:
