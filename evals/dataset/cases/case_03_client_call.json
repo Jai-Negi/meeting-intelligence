@@ -1,0 +1,30 @@
+{
+  "id": "case_03_client_call",
+  "title": "Client call with a supplier",
+  "source": "seed",
+  "category": "realistic",
+  "tags": [
+    "external attendees",
+    "tasks on both sides",
+    "absolute dates"
+  ],
+  "meeting_date": "2026-05-06",
+  "transcript_lines": [
+    "Hi Grace, thanks for joining, can you hear us okay?",
+    "Yes, loud and clear. Thanks for making time.",
+    "No worries. So the main thing today is the pilot at your three Brisbane stores. We've got the tablets ready, the question is the start date.",
+    "Right. Our store managers are pretty stretched until the end of May with the stocktake, so we'd really prefer to start on the second of June.",
+    "That works for us. So we'll lock in the second of June as the pilot start.",
+    "Great. What do you need from our side before then?",
+    "We'll need the product list as a spreadsheet, with prices and the barcodes. If you could send that by the twentieth of May that gives us time to load it.",
+    "Sure, I'll get that to you by the twentieth.",
+    "And on our side, Daniel will run the training for the store staff. Daniel, you're okay to do the week before launch?",
+    "Yes, I'll run the training sessions in the week of the twenty fifth of May, one per store.",
+    "Perfect. The other thing, Grace, is the support contact. Who should your staff call if something breaks?",
+    "Probably me for now, I'll send you the after hours number as well.",
+    "Thanks. And I'll send you the pilot agreement to sign this week, by Friday.",
+    "Sounds good. I think that's everything. Talk soon."
+  ],
+  "planted": null,
+  "generation": null
+}
