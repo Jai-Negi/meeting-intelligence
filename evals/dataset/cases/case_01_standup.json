@@ -1,0 +1,30 @@
+{
+  "id": "case_01_standup",
+  "title": "Weekly product standup",
+  "source": "seed",
+  "category": "realistic",
+  "tags": [
+    "clear owners",
+    "weekday due dates",
+    "one decision"
+  ],
+  "meeting_date": "2026-03-09",
+  "transcript_lines": [
+    "Okay, morning everyone, let's keep this quick because I know Ben has a call at ten.",
+    "So Tom, do you want to start with the login issue?",
+    "Yeah, so the login bug on Safari is still there. It's the cookie setting, the session gets dropped after the redirect. I think I know what it is now. I'll have a fix up for review by Wednesday.",
+    "Great, thanks Tom. Aisha, how are the release notes going?",
+    "I've started them but I'm waiting on the final list of what's going in. Once I have that I can finish them by Friday.",
+    "Okay. Ben, anything from design?",
+    "Still no sign off from marketing on the new onboarding screens. I'll chase Hannah again today, but I can't promise when they'll reply.",
+    "Right. So that brings up the release date. We said Thursday, but with the Safari bug and the onboarding screens not signed off, I don't think Thursday is realistic.",
+    "Yeah, I'd rather not rush the cookie fix.",
+    "Agreed. Let's move the release to Friday then. Everyone okay with that?",
+    "Yep. Fine by me. Works for me.",
+    "Good, release is Friday. Aisha, that means the notes need to be done Thursday afternoon instead, is that okay?",
+    "Yeah, that's fine, I'll have them done Thursday afternoon.",
+    "Perfect. Anything else? No? Okay, thanks everyone."
+  ],
+  "planted": null,
+  "generation": null
+}
