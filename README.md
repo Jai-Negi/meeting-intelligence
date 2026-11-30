@@ -87,6 +87,7 @@ uvicorn app.main:app --reload
 | `TRANSCRIPTION_PROVIDER` | `local`, `groq` | Where Whisper runs |
 | `GROQ_API_KEY` / `ANTHROPIC_API_KEY` | | Keys for hosted providers |
 | `OLLAMA_BASE_URL` | | Local Ollama server |
+| `GROQ_LLM_MODEL` / `ANTHROPIC_MODEL` / `OLLAMA_MODEL` | model ids | Model each LLM provider uses, so a retired model can be swapped without a code change |
 | `MAX_UPLOAD_SIZE_MB` | default 500 | Upload limit (capped at 25 MB when using Groq Whisper) |
 | `DATABASE_URL` | SQLite or Postgres URL | Storage |
 
@@ -111,8 +112,8 @@ pip install -r requirements-dev.txt
 python -m pytest tests/
 ```
 
-- **178 backend tests** covering the agent base class (retries, backoff, timeouts), each agent, the LLM and Whisper tools, validators, upload limits and every API route
-- **Backend CI** runs the full suite twice: once with local Whisper installed, and once on the slim hosted install to confirm it works without torch
+- **181 backend tests** covering the agent base class (retries, backoff, timeouts), each agent, the LLM and Whisper tools, validators, upload limits and every API route
+- **Backend CI** runs the full suite twice: once with local Whisper installed, and once on the slim hosted install to confirm it works without torch. It also builds the hosted Docker image, starts it with a `PORT` the way a host would, and checks the health endpoint
 - **Frontend CI** runs a type check, lint and production build on every push
 - **Dependabot** keeps Python and npm dependencies up to date
 
