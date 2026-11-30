@@ -1,0 +1,30 @@
+{
+  "id": "case_05_budget_review",
+  "title": "Quarterly budget review with figures",
+  "source": "seed",
+  "category": "realistic",
+  "tags": [
+    "numbers",
+    "percentages",
+    "currency",
+    "decision with figures"
+  ],
+  "meeting_date": "2026-07-20",
+  "transcript_lines": [
+    "Okay, this is the Q3 budget review. Overall we're tracking about four percent over plan, mostly because of cloud costs.",
+    "Cloud spend was twelve thousand four hundred dollars over budget last quarter. Most of that was the analytics cluster running all weekend.",
+    "Can we just turn it off on weekends?",
+    "We can, it would save around three thousand dollars a month. Raj, can you set up the weekend shutdown?",
+    "Yes, I'll schedule it, I'll have it running before the end of the month.",
+    "Thanks Raj. Marketing, Olivia, where are you at?",
+    "We've spent thirty one thousand of the forty eight thousand dollar budget. The conference sponsorship is another nine thousand, which is already committed.",
+    "So that leaves eight thousand. Is that enough for the October campaign?",
+    "Not really, the campaign was planned at fourteen thousand.",
+    "Okay. I don't want to go over again. I propose we cut the October campaign to eight thousand, so marketing stays inside forty eight. Any objections?",
+    "No, that's fair. I'll rework the campaign plan to fit eight thousand and send it by next Wednesday.",
+    "Great, decision made, the October campaign budget is eight thousand dollars.",
+    "Last thing, finance want a savings target. I'm suggesting five thousand a month across all teams. Let's not lock it in today, let's each come back with ideas at the next review."
+  ],
+  "planted": null,
+  "generation": null
+}
