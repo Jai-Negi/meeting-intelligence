@@ -14,6 +14,15 @@ class Settings(BaseSettings):
     environment: str = "development"
     debug: bool = True
 
+    # Logging
+    log_level: str = "INFO"
+    # Per module levels, comma separated, such as app.agents=DEBUG,app.tools=WARNING
+    log_levels: str = ""
+    # Empty means console only. Set a path such as logs/app.log to also write a rotating file.
+    log_file: str = ""
+    log_file_max_bytes: int = 5_000_000
+    log_file_backup_count: int = 5
+
     # Database
     database_url: str = "sqlite:///./meeting_intelligence.db"
 
