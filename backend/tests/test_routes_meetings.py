@@ -372,3 +372,147 @@ def test_meeting_is_only_completed_once_extractions_are_saved(client, monkeypatc
 
     assert status_seen_during_extraction == ["processing"]
     assert client.get(f"/meetings/{job_id}").json()["status"] == "completed"
+
+
+# tracing of the background pipeline
+
+from opentelemetry.sdk.trace.export.in_memory_span_exporter import InMemorySpanExporter  # noqa: E402
+from opentelemetry.trace import StatusCode  # noqa: E402
+
+from app.agents import base_agent  # noqa: E402
+from app.agents.base_agent import BaseAgent  # noqa: E402
+from app.request_context import request_id_var  # noqa: E402
+from app.tracing import build_tracer_provider  # noqa: E402
+
+
+@pytest.fixture
+def spans(monkeypatch):
+    """Routes pipeline and agent spans into memory and returns a function that lists them."""
+    exporter = InMemorySpanExporter()
+    provider = build_tracer_provider(exporter, "test-service")
+    tracer = provider.get_tracer("test")
+    monkeypatch.setattr(routes_meetings, "get_tracer", lambda: tracer)
+    monkeypatch.setattr(base_agent, "get_tracer", lambda: tracer)
+
+    def finished():
+        provider.force_flush()
+        return exporter.get_finished_spans()
+
+    yield finished
+    provider.shutdown()
+
+
+def _real_agent(agent_name, data):
+    """A real BaseAgent subclass, so the pipeline test sees genuine agent spans."""
+
+    class _Agent(BaseAgent):
+        name = agent_name
+        max_retries = 1
+        retry_backoff_seconds = 0
+
+        def __init__(self, *args, **kwargs):
+            pass
+
+        async def run(self, **kwargs):
+            return data
+
+    return _Agent
+
+
+def _use_fake_agents(monkeypatch, transcription=None, timeline=None):
+    monkeypatch.setattr(routes_meetings, "TranscriptionAgent", _fake_agent(transcription or _ok(_transcript())))
+    monkeypatch.setattr(routes_meetings, "ActionItemAgent", _fake_agent(_ok([])))
+    monkeypatch.setattr(routes_meetings, "TimelineAgent", _fake_agent(timeline or _ok([])))
+    monkeypatch.setattr(routes_meetings, "DecisionAgent", _fake_agent(_ok([])))
+    monkeypatch.setattr(routes_meetings, "SummaryAgent", _fake_agent(_ok(_summary())))
+
+
+def _root(found):
+    [root] = [span for span in found if span.name == "process_meeting"]
+    return root
+
+
+def test_one_trace_per_meeting_with_every_agent_inside_the_meeting_span(client, monkeypatch, spans):
+    job_id = _seed_meeting()
+    monkeypatch.setattr(routes_meetings, "TranscriptionAgent", _real_agent("transcription_agent", _transcript()))
+    monkeypatch.setattr(routes_meetings, "ActionItemAgent", _real_agent("action_item_agent", []))
+    monkeypatch.setattr(routes_meetings, "TimelineAgent", _real_agent("timeline_agent", []))
+    monkeypatch.setattr(routes_meetings, "DecisionAgent", _real_agent("decision_agent", []))
+    monkeypatch.setattr(routes_meetings, "SummaryAgent", _real_agent("summary_agent", _summary()))
+
+    asyncio.run(routes_meetings._process_transcription(job_id, Path("standup.mp3")))
+
+    found = spans()
+    root = _root(found)
+    agents = {span.name: span for span in found if span.name.startswith("invoke_agent")}
+    assert set(agents) == {
+        "invoke_agent transcription_agent",
+        "invoke_agent action_item_agent",
+        "invoke_agent timeline_agent",
+        "invoke_agent decision_agent",
+        "invoke_agent summary_agent",
+    }
+    for agent in agents.values():
+        assert agent.parent.span_id == root.context.span_id
+    assert {span.context.trace_id for span in found} == {root.context.trace_id}
+    assert root.parent is None
+    assert root.attributes["app.meeting.id"] == job_id
+    assert root.attributes["app.meeting.status"] == "completed"
+    assert root.attributes["app.meeting.failed_steps"] == ()
+    assert root.status.status_code == StatusCode.UNSET
+
+
+def test_a_failed_extraction_is_listed_on_the_meeting_span(client, monkeypatch, spans):
+    job_id = _seed_meeting()
+    _use_fake_agents(monkeypatch, timeline=_failed("timeline broke"))
+
+    asyncio.run(routes_meetings._process_transcription(job_id, Path("standup.mp3")))
+
+    root = _root(spans())
+    assert root.attributes["app.meeting.failed_steps"] == ("timeline",)
+    # The other steps worked, so the meeting completed with a partial result
+    assert root.attributes["app.meeting.status"] == "completed"
+    assert root.status.status_code == StatusCode.UNSET
+
+
+def test_a_failed_transcription_marks_the_meeting_span_as_an_error(client, monkeypatch, spans):
+    job_id = _seed_meeting()
+    _use_fake_agents(monkeypatch, transcription=_failed("whisper exploded"))
+
+    asyncio.run(routes_meetings._process_transcription(job_id, Path("standup.mp3")))
+
+    root = _root(spans())
+    assert root.attributes["app.meeting.failed_steps"] == ("transcription",)
+    assert root.attributes["app.meeting.status"] == "failed"
+    assert root.status.status_code == StatusCode.ERROR
+
+
+def test_a_crash_is_recorded_on_the_meeting_span_without_its_message(client, monkeypatch, spans):
+    job_id = _seed_meeting()
+
+    async def crash(*args, **kwargs):
+        raise RuntimeError("database went away")
+
+    _use_fake_agents(monkeypatch)
+    monkeypatch.setattr(routes_meetings, "_process_extractions", crash)
+
+    asyncio.run(routes_meetings._process_transcription(job_id, Path("standup.mp3")))
+
+    root = _root(spans())
+    assert root.attributes["error.type"] == "RuntimeError"
+    assert root.attributes["app.meeting.status"] == "failed"
+    assert root.status.status_code == StatusCode.ERROR
+    assert "database went away" not in str(dict(root.attributes)) + (root.status.description or "")
+
+
+def test_the_meeting_span_carries_the_upload_request_id(client, monkeypatch, spans):
+    job_id = _seed_meeting()
+    _use_fake_agents(monkeypatch)
+
+    async def run_inside_a_request():
+        request_id_var.set("req-upload-1")
+        await routes_meetings._process_transcription(job_id, Path("standup.mp3"))
+
+    asyncio.run(run_inside_a_request())
+
+    assert _root(spans()).attributes["app.request_id"] == "req-upload-1"

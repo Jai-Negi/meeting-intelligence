@@ -4,6 +4,8 @@ import uuid
 from pathlib import Path
 
 from fastapi import APIRouter, BackgroundTasks, Depends, HTTPException, UploadFile
+from opentelemetry import trace
+from opentelemetry.trace import Status, StatusCode
 from sqlalchemy.orm import Session
 
 from app.tools.validators import (
@@ -28,6 +30,7 @@ from app.database.models import (
     TranscriptSegment,
 )
 from app.database.session import SessionLocal, get_db
+from app.request_context import get_request_id
 from app.schemas.meeting import (
     ActionItemResponse,
     DecisionResponse,
@@ -37,6 +40,7 @@ from app.schemas.meeting import (
     TranscriptResponse,
     TranscriptSegmentResponse,
 )
+from app.tracing import get_tracer
 
 logger = logging.getLogger(__name__)
 router = APIRouter(prefix="/meetings", tags=["meetings"])
@@ -53,11 +57,42 @@ async def _process_transcription(meeting_id: str, file_path: Path) -> None:
     pipeline, the meeting ends as completed or failed, never stuck on
     processing until the next restart.
     """
+    # One root span per meeting job. Transcription and every agent run inside
+    # it, so the whole job shows as a single trace.
+    with get_tracer().start_as_current_span("process_meeting") as span:
+        span.set_attribute("app.meeting.id", meeting_id)
+        span.set_attribute("app.transcription.provider", settings.transcription_provider)
+        request_id = get_request_id()
+        if request_id is not None:
+            span.set_attribute("app.request_id", request_id)
+
+        try:
+            await _run_pipeline(meeting_id, file_path)
+        except Exception as exc:
+            span.set_attribute("error.type", type(exc).__name__)
+            logger.exception("pipeline crashed", extra={"meeting_id": meeting_id})
+            _mark_failed_if_processing(meeting_id, UNEXPECTED_ERROR_MESSAGE)
+
+        _record_outcome(span, meeting_id)
+
+
+def _record_outcome(span, meeting_id: str) -> None:
+    """Puts the meeting's final status on its span, and marks the span as an error if it failed."""
+    db = SessionLocal()
     try:
-        await _run_pipeline(meeting_id, file_path)
-    except Exception:
-        logger.exception("pipeline crashed", extra={"meeting_id": meeting_id})
-        _mark_failed_if_processing(meeting_id, UNEXPECTED_ERROR_MESSAGE)
+        meeting = db.query(Meeting).filter_by(id=meeting_id).first()
+        status = meeting.status if meeting is not None else "missing"
+    finally:
+        db.close()
+
+    span.set_attribute("app.meeting.status", status)
+    if status != "completed":
+        span.set_status(Status(StatusCode.ERROR, f"meeting {status}"))
+
+
+def _record_failed_steps(steps: list[str]) -> None:
+    """Lists the pipeline steps that failed on the meeting's span."""
+    trace.get_current_span().set_attribute("app.meeting.failed_steps", steps)
 
 
 def _mark_failed_if_processing(meeting_id: str, error: str) -> None:
@@ -95,6 +130,7 @@ async def _run_pipeline(meeting_id: str, file_path: Path) -> None:
             meeting.status = "failed"
             meeting.error = result.error
             db.commit()
+            _record_failed_steps(["transcription"])
             return
 
         transcript = Transcript(
@@ -153,6 +189,7 @@ async def _process_extractions(meeting_id: str, transcript_text: str) -> None:
         for step, result in steps
         if not result.success
     ]
+    _record_failed_steps([step for step, result in steps if not result.success])
 
     db = SessionLocal()
     try:
