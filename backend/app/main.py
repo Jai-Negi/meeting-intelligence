@@ -12,6 +12,7 @@ from app.config import get_settings
 from app.database.maintenance import fail_interrupted_jobs
 from app.database.session import init_db
 from app.logging_config import setup_logging
+from app.request_context import REQUEST_ID_HEADER, RequestIdMiddleware
 
 settings = get_settings()
 setup_logging(
@@ -48,7 +49,11 @@ app.add_middleware(
     allow_origins=settings.cors_origin_list,
     allow_methods=["*"],
     allow_headers=["*"],
+    # Lets the frontend read the request id, so a user can quote it in a bug report
+    expose_headers=[REQUEST_ID_HEADER],
 )
+# Added last so it wraps everything else, including CORS
+app.add_middleware(RequestIdMiddleware)
 
 app.include_router(meetings_router)
 app.include_router(history_router)
