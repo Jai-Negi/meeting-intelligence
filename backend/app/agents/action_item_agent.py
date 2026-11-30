@@ -55,7 +55,8 @@ class ActionItemAgent(BaseAgent):
         except JSONReplyError as exc:
             logger.warning(
                 "failed to parse action item response as json",
-                extra={"raw_response": raw_response[:200]},
+                # Only the length: the reply text can contain transcript content
+                extra={"reply_length": len(raw_response or "")},
             )
             raise ActionItemAgentError(f"could not parse LLM response as JSON: {exc}") from exc
 
