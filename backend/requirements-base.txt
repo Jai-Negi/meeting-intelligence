@@ -2,8 +2,8 @@
 # this file and transcribes through Groq, which keeps torch (several GB) out of it.
 fastapi==0.115.0
 uvicorn[standard]==0.32.0
-pydantic==2.9.2
-pydantic-settings==2.6.0
+pydantic==2.11.7
+pydantic-settings==2.10.1
 sqlalchemy==2.0.35
 alembic==1.13.3
 anthropic==0.39.0
