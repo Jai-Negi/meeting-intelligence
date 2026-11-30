@@ -1,0 +1,30 @@
+{
+  "id": "case_02_sprint_planning",
+  "title": "Sprint planning with relative dates",
+  "source": "seed",
+  "category": "realistic",
+  "tags": [
+    "relative dates",
+    "several owners",
+    "estimates"
+  ],
+  "meeting_date": "2026-04-14",
+  "transcript_lines": [
+    "Alright, welcome to sprint planning. This sprint runs two weeks, so it finishes on Friday the twenty fourth.",
+    "First up is the CSV export. Carlos, you looked at this last week, how big is it?",
+    "It's maybe three days of work. The tricky part is large files, we'll need to stream them. I can take it and have it done by the end of the sprint.",
+    "Great, CSV export to Carlos. Next is the search filters. Mei, you said you wanted this one?",
+    "Yeah, I'll do the filters. I should have the first version by next Monday so we can show it in the mid sprint check in.",
+    "Lovely. Then there's the flaky test in the payments suite. It failed four times last week.",
+    "I can look at that tomorrow, it's probably the time zone thing again. I'll sort it out tomorrow.",
+    "Thanks Jonah. And we need someone to update the API docs for the new endpoints before the demo on Thursday next week.",
+    "I'll do the docs, I wrote half of those endpoints anyway.",
+    "Thanks Mei, so you've got filters and docs, is that too much?",
+    "No, the docs are small. It's fine.",
+    "Okay. One more thing, we talked about whether to keep doing the demo every sprint or move to monthly. I think we keep it every sprint for now and look at it again next quarter.",
+    "Yeah, keep it as is.",
+    "Okay, demos stay every sprint. That's the plan, thanks all."
+  ],
+  "planted": null,
+  "generation": null
+}
