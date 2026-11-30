@@ -5,7 +5,10 @@ from abc import ABC, abstractmethod
 from dataclasses import dataclass
 from typing import Any
 
+from opentelemetry.trace import Status, StatusCode
+
 from app.errors import PermanentError
+from app.tracing import get_tracer
 
 logger = logging.getLogger(__name__)
 
@@ -54,51 +57,77 @@ class BaseAgent(ABC):
         raise NotImplementedError
 
     async def execute(self, **kwargs: Any) -> AgentResult:
+        """Runs the agent with retries, inside one span for the whole agent.
+
+        Each attempt gets a child span, so the LLM call made during an attempt
+        sits under it and the attempt number is visible in the trace. Only the
+        error type is put on spans, never the message, because some messages
+        quote the model's reply, which can contain transcript text.
+        """
+        with get_tracer().start_as_current_span(f"invoke_agent {self.name}") as span:
+            span.set_attribute("gen_ai.operation.name", "invoke_agent")
+            span.set_attribute("gen_ai.agent.name", self.name)
+            span.set_attribute("app.agent.max_retries", self.max_retries)
+            result = await self._execute_with_retries(**kwargs)
+            span.set_attribute("app.agent.attempts", result.attempts)
+            span.set_attribute("app.agent.outcome", "success" if result.success else "failed")
+            if not result.success:
+                span.set_status(Status(StatusCode.ERROR, f"{self.name} failed"))
+            return result
+
+    async def _execute_with_retries(self, **kwargs: Any) -> AgentResult:
         last_error: Exception | None = None
 
         for attempt in range(1, self.max_retries + 1):
-            try:
-                logger.info(
-                    "agent execution started",
-                    extra={"agent": self.name, "attempt": attempt},
-                )
+            with get_tracer().start_as_current_span(f"attempt {attempt}") as attempt_span:
+                attempt_span.set_attribute("app.agent.attempt", attempt)
+                try:
+                    logger.info(
+                        "agent execution started",
+                        extra={"agent": self.name, "attempt": attempt},
+                    )
 
-                result = await asyncio.wait_for(
-                    self.run(**kwargs), timeout=self.timeout_seconds
-                )
+                    result = await asyncio.wait_for(
+                        self.run(**kwargs), timeout=self.timeout_seconds
+                    )
 
-                logger.info(
-                    "agent execution succeeded",
-                    extra={"agent": self.name, "attempt": attempt},
-                )
+                    logger.info(
+                        "agent execution succeeded",
+                        extra={"agent": self.name, "attempt": attempt},
+                    )
+                    attempt_span.set_attribute("app.agent.attempt_outcome", "success")
 
-                return AgentResult(success=True, data=result, attempts=attempt)
+                    return AgentResult(success=True, data=result, attempts=attempt)
 
-            except asyncio.TimeoutError:
-                last_error = AgentError(
-                    f"{self.name} timed out after {self.timeout_seconds}s"
-                )
-                logger.warning(
-                    "agent execution timed out",
-                    extra={"agent": self.name, "attempt": attempt},
-                )
-                if not self.retry_on_timeout:
-                    return self._give_up(last_error, attempt)
+                except asyncio.TimeoutError:
+                    last_error = AgentError(
+                        f"{self.name} timed out after {self.timeout_seconds}s"
+                    )
+                    _mark_attempt_failed(attempt_span, "timeout", last_error)
+                    logger.warning(
+                        "agent execution timed out",
+                        extra={"agent": self.name, "attempt": attempt},
+                    )
+                    if not self.retry_on_timeout:
+                        return self._give_up(last_error, attempt)
 
-            except (PermanentError, FileNotFoundError) as exc:
-                logger.error(
-                    "agent execution failed permanently",
-                    extra={"agent": self.name, "attempt": attempt, "error": str(exc)},
-                )
-                return self._give_up(exc, attempt)
+                except (PermanentError, FileNotFoundError) as exc:
+                    _mark_attempt_failed(attempt_span, "permanent_error", exc)
+                    logger.error(
+                        "agent execution failed permanently",
+                        extra={"agent": self.name, "attempt": attempt, "error": str(exc)},
+                    )
+                    return self._give_up(exc, attempt)
 
-            except Exception as exc:
-                last_error = exc
-                logger.warning(
-                    "agent execution failed",
-                    extra={"agent": self.name, "attempt": attempt, "error": str(exc)},
-                )
+                except Exception as exc:
+                    last_error = exc
+                    _mark_attempt_failed(attempt_span, "error", exc)
+                    logger.warning(
+                        "agent execution failed",
+                        extra={"agent": self.name, "attempt": attempt, "error": str(exc)},
+                    )
 
+            # The wait between attempts sits outside the attempt spans, so it shows as a gap
             if attempt < self.max_retries:
                 await asyncio.sleep(self._backoff_delay(attempt))
 
@@ -114,3 +143,9 @@ class BaseAgent(ABC):
             error=str(error) if error else "unknown error",
             attempts=attempts,
         )
+
+
+def _mark_attempt_failed(span, outcome: str, error: Exception) -> None:
+    span.set_attribute("app.agent.attempt_outcome", outcome)
+    span.set_attribute("error.type", type(error).__name__)
+    span.set_status(Status(StatusCode.ERROR, outcome))

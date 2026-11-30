@@ -127,3 +127,96 @@ def test_jitter_is_drawn_from_half_to_the_full_delay(monkeypatch):
     _ScriptedAgent("done")._backoff_delay(1)
 
     assert seen == [(0.5, 1.0)]
+
+
+# tracing
+
+from opentelemetry.sdk.trace.export.in_memory_span_exporter import InMemorySpanExporter  # noqa: E402
+from opentelemetry.trace import StatusCode  # noqa: E402
+
+from app.tracing import build_tracer_provider  # noqa: E402
+
+
+@pytest.fixture
+def spans(monkeypatch):
+    """Routes the agent's spans into memory and returns a function that lists them by name."""
+    exporter = InMemorySpanExporter()
+    provider = build_tracer_provider(exporter, "test-service")
+    tracer = provider.get_tracer("test")
+    monkeypatch.setattr(base_agent, "get_tracer", lambda: tracer)
+
+    def finished():
+        provider.force_flush()
+        return {span.name: span for span in exporter.get_finished_spans()}
+
+    finished.tracer = tracer
+    yield finished
+    provider.shutdown()
+
+
+def test_a_successful_agent_has_one_attempt_span_inside_its_agent_span(spans):
+    _execute(_ScriptedAgent("done"))
+
+    found = spans()
+    agent, attempt = found["invoke_agent scripted_agent"], found["attempt 1"]
+    assert attempt.parent.span_id == agent.context.span_id
+    assert agent.attributes["gen_ai.operation.name"] == "invoke_agent"
+    assert agent.attributes["gen_ai.agent.name"] == "scripted_agent"
+    assert agent.attributes["app.agent.attempts"] == 1
+    assert agent.attributes["app.agent.outcome"] == "success"
+    assert agent.status.status_code == StatusCode.UNSET
+    assert attempt.attributes["app.agent.attempt"] == 1
+    assert attempt.attributes["app.agent.attempt_outcome"] == "success"
+
+
+def test_a_retry_shows_a_failed_attempt_then_a_successful_one(spans):
+    _execute(_ScriptedAgent(RuntimeError("blip"), "done"))
+
+    found = spans()
+    first, second = found["attempt 1"], found["attempt 2"]
+    assert first.status.status_code == StatusCode.ERROR
+    assert first.attributes["app.agent.attempt_outcome"] == "error"
+    assert first.attributes["error.type"] == "RuntimeError"
+    assert second.attributes["app.agent.attempt_outcome"] == "success"
+    assert found["invoke_agent scripted_agent"].attributes["app.agent.attempts"] == 2
+
+
+def test_a_permanent_error_marks_the_agent_span_as_failed(spans):
+    _execute(_ScriptedAgent(PermanentError("bad key"), "never reached"))
+
+    found = spans()
+    assert found["attempt 1"].attributes["app.agent.attempt_outcome"] == "permanent_error"
+    assert "attempt 2" not in found
+    agent = found["invoke_agent scripted_agent"]
+    assert agent.attributes["app.agent.outcome"] == "failed"
+    assert agent.status.status_code == StatusCode.ERROR
+
+
+def test_a_timeout_is_recorded_on_its_attempt_span(spans):
+    agent = _ScriptedAgent("hang", "done")
+    agent.timeout_seconds = 0.01
+
+    _execute(agent)
+
+    assert spans()["attempt 1"].attributes["app.agent.attempt_outcome"] == "timeout"
+
+
+def test_error_messages_never_reach_spans(spans):
+    # Some agent errors quote the model's reply, which can contain transcript text
+    _execute(_ScriptedAgent(RuntimeError("Priya said the merger closes Friday")))
+
+    for span in spans().values():
+        assert "Priya" not in str(dict(span.attributes))
+        assert "Priya" not in (span.status.description or "")
+
+
+def test_a_span_started_during_an_attempt_sits_inside_that_attempt(spans):
+    class _CallsAnLLM(_ScriptedAgent):
+        async def run(self, **kwargs):
+            with spans.tracer.start_as_current_span("chat some-model"):
+                return "done"
+
+    _execute(_CallsAnLLM())
+
+    found = spans()
+    assert found["chat some-model"].parent.span_id == found["attempt 1"].context.span_id
