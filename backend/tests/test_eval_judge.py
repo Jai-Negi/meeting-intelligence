@@ -1,0 +1,275 @@
+import json
+import os
+import re
+import sys
+from datetime import date
+from pathlib import Path
+
+import pytest
+
+pytest.importorskip("deepeval")
+
+REPO_ROOT = Path(__file__).resolve().parents[2]
+sys.path.insert(0, str(REPO_ROOT))
+
+from evals import judge  # noqa: E402
+from evals.dataset import Case  # noqa: E402
+from evals.groq_client import JSONReply, schema_key_order_problems  # noqa: E402
+
+CASE = Case(
+    id="case_92_judge", title="t", source="seed", category="realistic", tags=[], meeting_date=date(2026, 3, 10),
+    transcript_lines=["Sam, can you send the deck by Friday?", "Yes, I'll send it by Friday.", "We agreed to ship Monday."],
+    planted=None, generation=None,
+)
+
+
+def _ok(output):
+    return {"success": True, "output": output}
+
+
+AGENTS = {
+    "action_items": _ok([{"description": "Send the deck", "owner": "Sam", "due_date": "Friday"},
+                         {"description": "Book a room", "owner": None, "due_date": None}]),
+    "decisions": _ok([{"decision": "Ship on Monday", "context": ""}]),
+    "summary": _ok({"overview": "The team agreed to ship on Monday.", "key_points": ["Sam sends the deck"]}),
+    "email": _ok({"subject": "Notes", "body": "Sam will send the deck by Friday."}),
+}
+
+QUESTIONS = [
+    {"type": "match", "kind": "action_items", "item_index": 1, "item_text": "Book a room", "planted_index": 0,
+     "planted_text": "Reserve the workshop venue"},
+    {"type": "support", "kind": "decisions", "item_index": 0, "item_text": "Ship on Monday", "owner": None,
+     "lines": [2, 3]},
+]
+
+
+def _answer(**changes):
+    data = {
+        "a_item_verdicts": {
+            "A1": {"a_reason": "line 2", "b_supported": True},
+            "A2": {"a_reason": "not said", "b_supported": False},
+            "D1": {"a_reason": "line 3", "b_supported": True},
+        },
+        "b_uncertain_verdicts": {
+            "U1": {"a_reason": "different", "b_answer": False},
+            "U2": {"a_reason": "line 3", "b_answer": True},
+        },
+        "c_missing_items": [],
+        "d_email_problems": [],
+        "e_score_reasons": {name: "ok" for name in judge.SCORE_NAMES},
+        "z_scores": {name: 5 for name in judge.SCORE_NAMES},
+    }
+    data.update(changes)
+    return data
+
+
+class _FakeClient:
+    def __init__(self, data):
+        self.data = data
+        self.calls = []
+
+    def chat_json(self, **kwargs):
+        self.calls.append(kwargs)
+        return JSONReply(data=self.data, model=kwargs["model"], input_tokens=900, output_tokens=400, reasoning_tokens=200)
+
+
+# telemetry
+
+def test_telemetry_is_off_once_the_judge_is_imported():
+    assert os.environ["DEEPEVAL_TELEMETRY_OPT_OUT"] == "YES"
+
+
+def test_every_eval_module_that_imports_deepeval_turns_telemetry_off_first():
+    checked = 0
+    for path in (REPO_ROOT / "evals").rglob("*.py"):
+        source = path.read_text()
+        imports = [m.start() for m in re.finditer(r"^\s*(from deepeval|import deepeval)", source, re.MULTILINE)]
+        if not imports:
+            continue
+        checked += 1
+        opt_out = source.find('os.environ["DEEPEVAL_TELEMETRY_OPT_OUT"] = "YES"')
+        assert opt_out != -1, f"{path.name} imports DeepEval without turning telemetry off"
+        assert opt_out < min(imports), f"{path.name} turns telemetry off after importing DeepEval"
+    assert checked >= 1
+
+
+# schema
+
+def _schema():
+    return judge.build_judge_schema(judge.build_judge_input(CASE, AGENTS, QUESTIONS))
+
+
+def test_schema_keys_sort_into_reasons_and_verdicts_before_scores():
+    schema = _schema()
+    keys = list(schema["properties"])
+
+    assert schema_key_order_problems(schema) == []
+    assert keys[0] == "a_item_verdicts" and keys[-1] == "z_scores"
+    assert keys.index("e_score_reasons") < keys.index("z_scores")
+    item = schema["properties"]["a_item_verdicts"]["properties"]["A1"]["properties"]
+    assert list(item) == ["a_reason", "b_supported"]
+
+
+def test_every_item_and_question_is_a_required_key_so_none_can_be_skipped():
+    schema = _schema()
+
+    items = schema["properties"]["a_item_verdicts"]
+    questions = schema["properties"]["b_uncertain_verdicts"]
+    assert items["required"] == ["A1", "A2", "D1"]
+    assert items["additionalProperties"] is False
+    assert questions["required"] == ["U1", "U2"]
+
+
+def test_ids_past_nine_still_pass_the_key_order_check():
+    many = {**AGENTS, "action_items": _ok([{"description": f"Task {n}", "owner": None, "due_date": None} for n in range(12)])}
+
+    schema = judge.build_judge_schema(judge.build_judge_input(CASE, many, []))
+
+    assert schema_key_order_problems(schema) == []
+    assert len(schema["properties"]["a_item_verdicts"]["required"]) == 13
+
+
+def test_scores_can_only_be_one_to_five():
+    for name in judge.SCORE_NAMES:
+        assert _schema()["properties"]["z_scores"]["properties"][name]["enum"] == [1, 2, 3, 4, 5]
+
+
+# building the input and prompt
+
+def test_items_and_questions_get_ids():
+    judge_input = judge.build_judge_input(CASE, AGENTS, QUESTIONS)
+
+    assert list(judge_input["tasks"]) == ["A1", "A2"]
+    assert list(judge_input["decisions"]) == ["D1"]
+    assert judge_input["questions"] == {
+        "U1": 'Is A2 the same task or decision as this planned one: "Reserve the workshop venue"?',
+        "U2": "Is D1 actually agreed in the meeting? Look especially at lines 2 to 3.",
+    }
+
+
+def test_a_failed_agent_gives_the_judge_nothing_for_it():
+    judge_input = judge.build_judge_input(CASE, {**AGENTS, "decisions": {"success": False, "output": None}}, [])
+
+    assert judge_input["decisions"] == {}
+    assert "Decisions:\nnone" in judge.judge_prompt(judge_input)
+
+
+def test_the_prompt_numbers_lines_and_lists_every_id_and_scale():
+    prompt = judge.judge_prompt(judge.build_judge_input(CASE, AGENTS, QUESTIONS))
+
+    assert "2. Yes, I'll send it by Friday." in prompt
+    assert "A1. Send the deck (owner: Sam, due: Friday)" in prompt
+    assert "D1. Ship on Monday" in prompt
+    assert "U2. Is D1 actually agreed" in prompt
+    assert "Subject: Notes" in prompt
+    assert "faithfulness: are the tasks" in prompt and "email_faithfulness:" in prompt
+
+
+# parsing
+
+def test_answers_are_keyed_by_id():
+    judge_input = judge.build_judge_input(CASE, AGENTS, QUESTIONS)
+
+    result = judge.parse_judgement(_answer(), judge_input, "judge-model")
+
+    assert result.item_supported == {"A1": True, "A2": False, "D1": True}
+    assert result.uncertain_answers == {"U1": False, "U2": True}
+    assert result.scores == {"faithfulness": 5, "completeness": 5, "summary_quality": 5, "email_faithfulness": 5}
+    assert result.unanswered == [] and result.unexpected == []
+
+
+def test_missing_and_unexpected_ids_are_recorded_not_guessed():
+    judge_input = judge.build_judge_input(CASE, AGENTS, QUESTIONS)
+    data = _answer(a_item_verdicts={"A1": {"a_reason": "", "b_supported": True},
+                                    "A9": {"a_reason": "", "b_supported": True}},
+                   b_uncertain_verdicts={})
+
+    result = judge.parse_judgement(data, judge_input, "judge-model")
+
+    assert result.item_supported == {"A1": True, "A2": None, "D1": None}
+    assert result.uncertain_answers == {"U1": None, "U2": None}
+    assert result.unanswered == ["A2", "D1", "U1", "U2"]
+    assert result.unexpected == ["A9"]
+
+
+# the DeepEval model and metric
+
+def test_the_model_calls_groq_in_strict_mode_at_temperature_zero():
+    client = _FakeClient(_answer())
+    model = judge.GroqJudgeModel("openai/gpt-oss-120b", client)
+
+    schema = _schema()
+    reply = json.loads(model.generate("the prompt", schema=schema))
+
+    [call] = client.calls
+    assert call["model"] == "openai/gpt-oss-120b"
+    assert call["temperature"] == 0
+    assert call["schema"] is schema
+    assert call["user"] == "the prompt"
+    assert reply["z_scores"]["a_faithfulness"] == 5
+    assert model.get_model_name() == "openai/gpt-oss-120b"
+
+
+@pytest.mark.parametrize("score, expected", [(5, 1.0), (1, 0.0), (3, 0.5)])
+def test_the_metric_scales_the_mean_score_to_zero_to_one(score, expected):
+    model = judge.GroqJudgeModel("qwen/qwen3.8-27b", _FakeClient(_answer(z_scores={n: score for n in judge.SCORE_NAMES})))
+    metric = judge.MeetingJudgeMetric(model)
+
+    result = metric.measure(judge.test_case_for(judge.build_judge_input(CASE, AGENTS, QUESTIONS)))
+
+    assert result == expected == metric.score
+    assert metric.is_successful() is (expected >= 0.75)
+    assert metric.judgement.model == "qwen/qwen3.8-27b"
+    assert (metric.judgement.input_tokens, metric.judgement.output_tokens) == (900, 400)
+    assert "faithfulness" in metric.reason
+
+
+def test_the_test_case_carries_the_judge_input():
+    judge_input = judge.build_judge_input(CASE, AGENTS, QUESTIONS)
+
+    test_case = judge.test_case_for(judge_input)
+
+    assert test_case.metadata["judge_input"] is judge_input
+    assert "Sam, can you send the deck by Friday?" in test_case.input
+
+
+def test_the_model_refuses_to_run_without_a_case_schema():
+    with pytest.raises(ValueError, match="build_judge_schema"):
+        judge.GroqJudgeModel("m", _FakeClient(_answer())).generate("the prompt")
+
+
+def test_the_metric_sends_the_case_schema():
+    client = _FakeClient(_answer())
+    metric = judge.MeetingJudgeMetric(judge.GroqJudgeModel("m", client))
+
+    metric.measure(judge.test_case_for(judge.build_judge_input(CASE, AGENTS, QUESTIONS)))
+
+    assert client.calls[0]["schema"]["properties"]["a_item_verdicts"]["required"] == ["A1", "A2", "D1"]
+
+
+def test_sections_with_nothing_to_judge_are_left_out_because_groq_rejects_empty_objects():
+    nothing = {**AGENTS, "action_items": _ok([]), "decisions": _ok([])}
+
+    schema = judge.build_judge_schema(judge.build_judge_input(CASE, nothing, []))
+
+    assert "a_item_verdicts" not in schema["properties"]
+    assert "b_uncertain_verdicts" not in schema["properties"]
+    assert "a_item_verdicts" not in schema["required"]
+    # No object anywhere in the schema may be empty
+    def objects(node):
+        if isinstance(node, dict):
+            if node.get("type") == "object":
+                yield node
+            for value in node.values():
+                yield from objects(value)
+    assert all(obj.get("properties") for obj in objects(schema))
+
+
+def test_a_reply_without_those_sections_parses_as_empty():
+    judge_input = judge.build_judge_input(CASE, {**AGENTS, "action_items": _ok([]), "decisions": _ok([])}, [])
+    data = _answer()
+    del data["a_item_verdicts"], data["b_uncertain_verdicts"]
+
+    result = judge.parse_judgement(data, judge_input, "m")
+
+    assert result.item_supported == {} and result.uncertain_answers == {}
