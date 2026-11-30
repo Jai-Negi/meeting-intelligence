@@ -1,0 +1,32 @@
+{
+  "id": "case_04_incident_review",
+  "title": "Incident review after an outage",
+  "source": "seed",
+  "category": "realistic",
+  "tags": [
+    "root cause",
+    "several owners",
+    "mixed due dates"
+  ],
+  "meeting_date": "2026-06-02",
+  "transcript_lines": [
+    "Okay, let's do the review for Saturday's outage. Just to recap, the customer site was down for about two hours, from roughly nine fifteen to eleven twenty in the morning.",
+    "Root cause was the TLS certificate on the load balancer. It expired and the renewal job had been failing silently for three weeks.",
+    "Why was it failing silently?",
+    "The job was still pointing at the old DNS provider after the migration, and the failure only went to a log file nobody reads.",
+    "Right. So a few actions. First, the renewal needs to be automated properly with the new provider. Marcus, can you own that?",
+    "Yes, I'll move it over to the managed certificate service. Give me two weeks.",
+    "Okay, two weeks. Second, we need an alert when any certificate is within fourteen days of expiry. Lena?",
+    "I'll add the alert. I can have it in by Friday.",
+    "Thanks Lena. Third, the on call runbook didn't have anything about certificates, which slowed us down on Saturday.",
+    "Dev, you were on call, would you mind writing that section while it's fresh?",
+    "Yeah, no problem, I'll write it up this week.",
+    "Great. And we agreed last time that every incident over an hour gets a customer facing post, so I'll draft that and send it to Sophie for review.",
+    "One more thing, should we also check the other certificates now, manually?",
+    "Yes, good idea, Marcus can you check them today as part of your work?",
+    "Sure, I'll check all of them today.",
+    "Okay, thanks everyone."
+  ],
+  "planted": null,
+  "generation": null
+}
