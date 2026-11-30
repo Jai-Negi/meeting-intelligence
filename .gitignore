@@ -34,3 +34,6 @@ build/
 # Docker
 *.pid
 backend/uploads/
+
+# Raw evaluation outputs and the output cache. Only reports are committed.
+evals/results/
