@@ -54,3 +54,29 @@ jobs:
 
       - name: Run tests
         run: python -m pytest tests/ -v
+
+  # Builds the slim hosted image and starts it the way a host would, with PORT
+  # set, so a broken Dockerfile shows up here rather than at deploy time.
+  docker-hosted:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+
+      - name: Build the hosted image
+        run: docker build -f backend/Dockerfile.hosted -t meeting-intelligence-hosted backend
+
+      - name: Start the container on the port a host would give it
+        run: docker run -d --name api -p 8000:8080 -e PORT=8080 meeting-intelligence-hosted
+
+      - name: Check the health endpoint reports Groq transcription
+        run: |
+          for attempt in $(seq 1 30); do
+            if body=$(curl -fsS http://localhost:8000/health); then
+              echo "$body"
+              echo "$body" | grep -q '"transcription_provider":"groq"'
+              exit $?
+            fi
+            sleep 1
+          done
+          docker logs api
+          exit 1
