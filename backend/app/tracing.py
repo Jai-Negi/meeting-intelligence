@@ -41,8 +41,14 @@ def build_tracer_provider(exporter: SpanExporter, service_name: str) -> TracerPr
     return provider
 
 
-def setup_tracing(enabled: bool, endpoint: str, service_name: str) -> TracerProvider | None:
-    """Starts tracing if it is enabled. Returns the provider, or None when off."""
+def setup_tracing(
+    enabled: bool, endpoint: str, service_name: str, export_timeout_seconds: float = 2.0
+) -> TracerProvider | None:
+    """Starts tracing if it is enabled. Returns the provider, or None when off.
+
+    export_timeout_seconds caps each export, retries included. If the collector is
+    down, a batch is given up after this long, so shutdown cannot hang for long.
+    """
     global _provider
     if not enabled:
         logger.info("tracing disabled")
@@ -51,7 +57,7 @@ def setup_tracing(enabled: bool, endpoint: str, service_name: str) -> TracerProv
     # Imported here so the exporter is only loaded when tracing is actually used
     from opentelemetry.exporter.otlp.proto.http.trace_exporter import OTLPSpanExporter
 
-    _provider = build_tracer_provider(OTLPSpanExporter(endpoint=endpoint), service_name)
+    _provider = build_tracer_provider(OTLPSpanExporter(endpoint=endpoint, timeout=export_timeout_seconds), service_name)
     trace.set_tracer_provider(_provider)
     logger.info("tracing enabled", extra={"otlp_endpoint": endpoint, "service_name": service_name})
     return _provider

@@ -33,6 +33,7 @@ async def lifespan(app: FastAPI) -> AsyncIterator[None]:
         enabled=settings.tracing_enabled,
         endpoint=settings.otlp_traces_endpoint,
         service_name=settings.tracing_service_name,
+        export_timeout_seconds=settings.otlp_export_timeout_seconds,
     )
     init_db()
     fail_interrupted_jobs()
