@@ -1,0 +1,221 @@
+import asyncio
+import json
+import logging
+import sys
+from datetime import date
+from pathlib import Path
+from types import SimpleNamespace
+
+import pytest
+
+sys.path.insert(0, str(Path(__file__).resolve().parents[2]))
+
+from evals import run_eval  # noqa: E402
+from evals.dataset import Case  # noqa: E402
+
+LLM_LOGGER = logging.getLogger("app.tools.llm_tool")
+
+
+def _case(case_id="case_01_example", transcript="Sam will send the deck by Friday."):
+    return Case(
+        id=case_id, title="t", source="seed", category="realistic", tags=[], meeting_date=date(2026, 3, 9),
+        transcript_lines=[transcript], planted=None, generation=None,
+    )
+
+
+def _agent(data, success=True, tokens=(100, 50), calls_log=None):
+    """A fake agent that logs one LLM call the way llm_tool does, then returns its result."""
+
+    class _Agent:
+        async def execute(self, transcript_text):
+            if calls_log is not None:
+                calls_log.append(transcript_text)
+            LLM_LOGGER.info(
+                "llm call completed",
+                extra={"provider": "groq", "model": "test-model", "input_tokens": tokens[0],
+                       "output_tokens": tokens[1], "reasoning_tokens": 20, "latency_ms": 12.5,
+                       "estimated_cost_usd": 0.0001, "fallback_index": 0},
+            )
+            return SimpleNamespace(success=success, data=data, error=None if success else "it broke", attempts=1)
+
+    return _Agent
+
+
+@pytest.fixture
+def collector():
+    handler = run_eval.LLMCallCollector()
+    previous_level = LLM_LOGGER.level
+    LLM_LOGGER.setLevel(logging.INFO)
+    LLM_LOGGER.addHandler(handler)
+    yield handler
+    LLM_LOGGER.removeHandler(handler)
+    LLM_LOGGER.setLevel(previous_level)
+
+
+class _FakeTime:
+    def __init__(self):
+        self.now = 1000.0
+        self.slept = []
+
+    def clock(self):
+        return self.now
+
+    async def sleep(self, seconds):
+        self.slept.append(round(seconds, 1))
+        self.now += seconds
+
+
+def _runner(agents, collector, tmp_path, **kwargs):
+    fake_time = _FakeTime()
+    pacer = run_eval.TokenPacer(tokens_per_minute=1000, clock=fake_time.clock, sleep=fake_time.sleep)
+    runner = run_eval.Runner(agents, "groq:test-model", collector, pacer, tmp_path / "cache", **kwargs)
+    return runner, fake_time
+
+
+def test_each_agent_output_is_saved_with_its_llm_usage(collector, tmp_path):
+    from dataclasses import dataclass
+
+    @dataclass
+    class Item:
+        description: str
+
+    runner, _ = _runner({"action_items": _agent([Item("Send the deck")])}, collector, tmp_path)
+
+    result = asyncio.run(runner.run_case(_case()))
+
+    entry = result["agents"]["action_items"]
+    assert entry["success"] is True
+    assert entry["output"] == [{"description": "Send the deck"}]
+    assert entry["tokens"] == 150
+    assert entry["llm_calls"][0]["model"] == "test-model"
+    assert entry["llm_calls"][0]["estimated_cost_usd"] == 0.0001
+    assert entry["from_cache"] is False
+    assert runner.run_tokens == 150
+
+
+def test_agents_run_one_after_another_in_a_fixed_order(collector, tmp_path):
+    order = []
+    agents = {name: _agent([], calls_log=order) for name in ("action_items", "decisions", "summary")}
+    runner, _ = _runner(agents, collector, tmp_path)
+
+    result = asyncio.run(runner.run_case(_case()))
+
+    assert list(result["agents"]) == ["action_items", "decisions", "summary"]
+    assert len(order) == 3
+
+
+def test_a_cached_output_is_reused_without_calling_the_agent(collector, tmp_path):
+    calls = []
+    agents = {"summary": _agent({"overview": "x"}, calls_log=calls)}
+    runner, _ = _runner(agents, collector, tmp_path)
+    asyncio.run(runner.run_case(_case()))
+
+    second = asyncio.run(runner.run_case(_case()))
+
+    assert len(calls) == 1
+    assert second["agents"]["summary"]["from_cache"] is True
+    assert second["agents"]["summary"]["output"] == {"overview": "x"}
+
+
+def test_a_different_transcript_or_model_is_not_served_from_cache(collector, tmp_path):
+    calls = []
+    agents = {"summary": _agent({}, calls_log=calls)}
+    runner, _ = _runner(agents, collector, tmp_path)
+    asyncio.run(runner.run_case(_case()))
+
+    asyncio.run(runner.run_case(_case(transcript="A different meeting.")))
+    runner.model = "groq:another-model"
+    asyncio.run(runner.run_case(_case()))
+
+    assert len(calls) == 3
+
+
+def test_failures_are_not_cached(collector, tmp_path):
+    calls = []
+    runner, _ = _runner({"summary": _agent(None, success=False, calls_log=calls)}, collector, tmp_path)
+
+    asyncio.run(runner.run_case(_case()))
+    asyncio.run(runner.run_case(_case()))
+
+    assert len(calls) == 2
+
+
+def test_no_cache_option_always_calls_the_agent(collector, tmp_path):
+    calls = []
+    runner, _ = _runner({"summary": _agent({}, calls_log=calls)}, collector, tmp_path, use_cache=False)
+
+    asyncio.run(runner.run_case(_case()))
+    asyncio.run(runner.run_case(_case()))
+
+    assert len(calls) == 2
+
+
+def test_the_pacer_waits_when_the_next_call_would_not_fit_in_the_minute():
+    fake_time = _FakeTime()
+    pacer = run_eval.TokenPacer(tokens_per_minute=1000, clock=fake_time.clock, sleep=fake_time.sleep)
+    pacer.record(800)
+    fake_time.now += 10
+
+    waited = asyncio.run(pacer.wait_for(400))
+
+    assert fake_time.slept == [50.5]
+    assert waited == pytest.approx(50.5)
+
+
+def test_the_pacer_does_not_wait_when_there_is_room():
+    fake_time = _FakeTime()
+    pacer = run_eval.TokenPacer(tokens_per_minute=1000, clock=fake_time.clock, sleep=fake_time.sleep)
+    pacer.record(300)
+
+    asyncio.run(pacer.wait_for(400))
+
+    assert fake_time.slept == []
+
+
+def test_the_run_stops_cleanly_at_the_token_cap(collector, tmp_path):
+    agents = {"summary": _agent({}, tokens=(400, 200))}
+    runner, _ = _runner(agents, collector, tmp_path, max_run_tokens=2500)
+    cases = [_case(f"case_0{n}_x", transcript=f"Meeting {n}.") for n in range(1, 6)]
+
+    summary = asyncio.run(run_eval.run_eval(cases, runner, tmp_path / "run", {"run_id": "test"}))
+
+    assert "stopping at" in summary["stopped_early"]
+    finished = [entry["case_id"] for entry in summary["cases"]]
+    assert finished == ["case_01_x", "case_02_x"]
+    assert sorted(path.name for path in (tmp_path / "run").iterdir()) == ["case_01_x.json", "case_02_x.json", "run.json"]
+
+
+def test_the_run_record_keeps_seed_and_generated_cases_apart(collector, tmp_path):
+    runner, _ = _runner({"summary": _agent({})}, collector, tmp_path)
+
+    summary = asyncio.run(run_eval.run_eval([_case()], runner, tmp_path / "run", {"run_id": "test", "model": "m"}))
+
+    saved = json.loads((tmp_path / "run" / "run.json").read_text())
+    assert saved["cases"][0]["source"] == "seed"
+    assert saved["cases"][0]["has_ground_truth"] is False
+    assert saved["agent_fingerprints"]["summary"] == summary["agent_fingerprints"]["summary"]
+    assert saved["model"] == "m"
+    assert "finished_at" in saved
+
+
+def test_the_collector_ignores_other_log_lines(collector):
+    LLM_LOGGER.info("something else", extra={"model": "x"})
+    LLM_LOGGER.warning("llm call failed", extra={"provider": "groq", "model": "m", "error_type": "LLMError"})
+
+    assert [call["outcome"] for call in collector.calls] == ["failed"]
+    assert collector.calls[0]["error_type"] == "LLMError"
+
+
+def test_the_expected_tokens_grow_with_the_transcript():
+    assert run_eval.expected_call_tokens("x" * 4000) > run_eval.expected_call_tokens("x" * 400)
+
+
+def test_tokens_used_by_one_agent_make_the_next_one_wait(collector, tmp_path):
+    agents = {"action_items": _agent([], tokens=(400, 200)), "decisions": _agent([], tokens=(400, 200))}
+    runner, fake_time = _runner(agents, collector, tmp_path)
+
+    result = asyncio.run(runner.run_case(_case()))
+
+    assert result["agents"]["action_items"]["waited_for_rate_limit_s"] == 0
+    assert result["agents"]["decisions"]["waited_for_rate_limit_s"] > 0
+    assert len(fake_time.slept) == 1
