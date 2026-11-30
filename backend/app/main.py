@@ -13,6 +13,7 @@ from app.database.maintenance import fail_interrupted_jobs
 from app.database.session import init_db
 from app.logging_config import setup_logging
 from app.request_context import REQUEST_ID_HEADER, RequestIdMiddleware
+from app.tracing import setup_tracing, shutdown_tracing
 
 settings = get_settings()
 setup_logging(
@@ -28,6 +29,11 @@ logger = logging.getLogger(__name__)
 
 @asynccontextmanager
 async def lifespan(app: FastAPI) -> AsyncIterator[None]:
+    setup_tracing(
+        enabled=settings.tracing_enabled,
+        endpoint=settings.otlp_traces_endpoint,
+        service_name=settings.tracing_service_name,
+    )
     init_db()
     fail_interrupted_jobs()
     logger.info(
@@ -35,6 +41,7 @@ async def lifespan(app: FastAPI) -> AsyncIterator[None]:
         extra={"environment": settings.environment, "llm_providers": settings.llm_provider_chain},
     )
     yield
+    shutdown_tracing()
 
 
 app = FastAPI(
