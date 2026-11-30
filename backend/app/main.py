@@ -14,7 +14,13 @@ from app.database.session import init_db
 from app.logging_config import setup_logging
 
 settings = get_settings()
-setup_logging(level="DEBUG" if settings.debug else "INFO")
+setup_logging(
+    level=settings.log_level,
+    module_levels=settings.log_levels,
+    log_file=settings.log_file,
+    max_bytes=settings.log_file_max_bytes,
+    backup_count=settings.log_file_backup_count,
+)
 
 logger = logging.getLogger(__name__)
 
