@@ -219,3 +219,68 @@ def test_tokens_used_by_one_agent_make_the_next_one_wait(collector, tmp_path):
     assert result["agents"]["action_items"]["waited_for_rate_limit_s"] == 0
     assert result["agents"]["decisions"]["waited_for_rate_limit_s"] > 0
     assert len(fake_time.slept) == 1
+
+
+def _email_agent(received):
+    """A fake email agent that records the inputs it was given."""
+
+    class _Agent:
+        async def execute(self, transcript_text, action_items=None, decisions=None):
+            received.append({"action_items": action_items, "decisions": decisions})
+            LLM_LOGGER.info("llm call completed", extra={"model": "m", "input_tokens": 10, "output_tokens": 5})
+            return SimpleNamespace(success=True, data={"subject": "s", "body": "b"}, error=None, attempts=1)
+
+    return _Agent
+
+
+def test_the_email_agent_runs_last_with_the_extracted_items(collector, tmp_path):
+    received = []
+    agents = {
+        "action_items": _agent([{"description": "Send the deck", "owner": "Sam", "due_date": "Friday"}]),
+        "decisions": _agent([{"decision": "Ship on Friday", "context": "agreed"}]),
+        "email": _email_agent(received),
+    }
+    runner, _ = _runner(agents, collector, tmp_path)
+
+    result = asyncio.run(runner.run_case(_case()))
+
+    assert list(result["agents"])[-1] == "email"
+    assert received == [
+        {
+            "action_items": [{"description": "Send the deck", "owner": "Sam", "due_date": "Friday"}],
+            "decisions": [{"decision": "Ship on Friday", "context": "agreed"}],
+        }
+    ]
+    assert result["agents"]["email"]["output"] == {"subject": "s", "body": "b"}
+
+
+def test_the_email_agent_gets_empty_lists_when_an_upstream_agent_failed(collector, tmp_path):
+    received = []
+    agents = {
+        "action_items": _agent(None, success=False),
+        "decisions": _agent([{"decision": "Ship", "context": ""}]),
+        "email": _email_agent(received),
+    }
+    runner, _ = _runner(agents, collector, tmp_path)
+
+    asyncio.run(runner.run_case(_case()))
+
+    assert received[0]["action_items"] == []
+    assert received[0]["decisions"] == [{"decision": "Ship", "context": ""}]
+
+
+def test_a_change_upstream_re_runs_the_email_agent_instead_of_using_its_cache(collector, tmp_path):
+    received = []
+    first = {"action_items": _agent([{"description": "A"}]), "email": _email_agent(received)}
+    runner, _ = _runner(first, collector, tmp_path)
+    asyncio.run(runner.run_case(_case()))
+    asyncio.run(runner.run_case(_case()))
+    assert len(received) == 1  # same inputs, served from cache
+
+    changed = {"action_items": _agent([{"description": "B"}]), "email": _email_agent(received)}
+    runner, _ = _runner(changed, collector, tmp_path)
+    runner.fingerprints["action_items"] = "different"
+    asyncio.run(runner.run_case(_case()))
+
+    assert len(received) == 2
+    assert received[-1]["action_items"] == [{"description": "B"}]

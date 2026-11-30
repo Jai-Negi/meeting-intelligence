@@ -48,7 +48,13 @@ AGENT_CLASSES = {
     "decisions": "app.agents.decision_agent.DecisionAgent",
     "summary": "app.agents.summary_agent.SummaryAgent",
     "timeline": "app.agents.timeline_agent.TimelineAgent",
+    "email": "app.agents.email_agent.EmailAgent",
 }
+
+# Agents that also take other agents' outputs, as the app's email route does.
+# They run after the agents they depend on, and get an empty list for any of
+# those that failed.
+AGENT_INPUTS = {"email": ("action_items", "decisions")}
 
 TOKENS_PER_MINUTE = 7000  # kept under Groq's 8,000 so a retry still fits
 DEFAULT_MAX_RUN_TOKENS = 160_000  # 80% of the 200,000 a day limit
@@ -128,8 +134,9 @@ def fingerprint(agent_class: type) -> str:
     return hashlib.sha256(source).hexdigest()[:12]
 
 
-def cache_key(case: Case, agent_name: str, model: str, agent_fingerprint: str) -> str:
-    raw = json.dumps([case.transcript, agent_name, model, agent_fingerprint])
+def cache_key(case: Case, agent_name: str, model: str, agent_fingerprint: str, inputs: dict | None = None) -> str:
+    # Inputs from other agents are part of the key, so a change upstream re-runs this agent
+    raw = json.dumps([case.transcript, agent_name, model, agent_fingerprint, inputs or {}], sort_keys=True)
     return hashlib.sha256(raw.encode()).hexdigest()
 
 
@@ -162,8 +169,8 @@ class Runner:
         self.fingerprints = {name: fingerprint(cls) for name, cls in agents.items()}
         self.run_tokens = 0
 
-    async def run_agent(self, case: Case, name: str) -> dict:
-        key = cache_key(case, name, self.model, self.fingerprints[name])
+    async def run_agent(self, case: Case, name: str, inputs: dict | None = None) -> dict:
+        key = cache_key(case, name, self.model, self.fingerprints[name], inputs)
         cache_file = self.cache_dir / f"{key}.json"
         if self.use_cache and cache_file.exists():
             return {**json.loads(cache_file.read_text()), "from_cache": True}
@@ -175,7 +182,7 @@ class Runner:
 
         first_call = len(self.collector.calls)
         started = time.perf_counter()
-        result = await self.agents[name]().execute(transcript_text=case.transcript)
+        result = await self.agents[name]().execute(transcript_text=case.transcript, **(inputs or {}))
         wall_ms = round((time.perf_counter() - started) * 1000, 1)
         calls = self.collector.calls[first_call:]
 
@@ -203,7 +210,13 @@ class Runner:
     async def run_case(self, case: Case) -> dict:
         outputs = {}
         for name in self.agents:
-            outputs[name] = await self.run_agent(case, name)
+            inputs = None
+            if name in AGENT_INPUTS:
+                inputs = {
+                    upstream: (outputs[upstream]["output"] or []) if upstream in outputs else []
+                    for upstream in AGENT_INPUTS[name]
+                }
+            outputs[name] = await self.run_agent(case, name, inputs)
         return {
             "case_id": case.id,
             "source": case.source,
