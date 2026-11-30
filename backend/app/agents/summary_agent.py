@@ -62,7 +62,8 @@ class SummaryAgent(BaseAgent):
         except JSONReplyError as exc:
             logger.warning(
                 "failed to parse summary response as json",
-                extra={"raw_response": raw_response[:200]},
+                # Only the length: the reply text can contain transcript content
+                extra={"reply_length": len(raw_response or "")},
             )
             raise SummaryAgentError(f"could not parse LLM response as JSON: {exc}") from exc
 
