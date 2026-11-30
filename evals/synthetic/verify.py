@@ -21,6 +21,9 @@ from dataclasses import dataclass, field
 
 from evals.groq_client import GroqJSONClient
 from evals.synthetic.specs import Spec
+from evals.text import content_words as _content_words
+from evals.text import normalise, straighten_quotes
+from evals.text import numbers as _numbers
 
 VERIFIER_PROMPT_VERSION = "6"
 
@@ -51,47 +54,6 @@ _QUOTES = ('"', "\u201c", "\u201d")
 # so the owner is ambiguous. Only attendee names count, so "Yes, I'll" is fine.
 _ADDRESS_THEN_SELF = r"^\s*{name}, (i'll|i will)\b"
 _SPEAKER_LABEL = re.compile(r"^\s*[A-Z][A-Za-z]+(?: [A-Z][A-Za-z]+)?\s*:")
-_NUMBER = re.compile(r"\d+(?:\.\d+)?")
-_STOPWORDS = {
-    "the", "and", "for", "with", "that", "this", "from", "into", "about", "their", "they", "them",
-    "have", "will", "your", "our", "new", "all", "are", "was", "were", "been", "next", "who", "what",
-    # Replies and date words say nothing about which task a line is about
-    "sure", "yeah", "yes", "okay", "thanks", "thank", "great", "right", "fine", "cool", "done",
-    "then", "there", "these", "those", "also", "just", "really", "today", "tomorrow", "week", "weeks",
-    "month", "end", "monday", "tuesday", "wednesday", "thursday", "friday", "saturday", "sunday",
-}
-
-
-def normalise(text: str) -> str:
-    """Lower case, punctuation turned into spaces, runs of spaces collapsed."""
-    return " ".join(re.sub(r"[^a-z0-9]+", " ", text.lower()).split())
-
-
-_NUMBER_WORDS = {
-    word: str(value)
-    for value, word in enumerate(
-        "zero one two three four five six seven eight nine ten eleven twelve thirteen fourteen "
-        "fifteen sixteen seventeen eighteen nineteen twenty".split()
-    )
-}
-
-
-def _numbers(text: str) -> set[str]:
-    """Numbers in the text. "1,250" and "$1250" both give "1250", and number words
-    up to twenty count as their digits, so "five" gives "5"."""
-    found = set(_NUMBER.findall(text.replace(",", "")))
-    found |= {_NUMBER_WORDS[word] for word in normalise(text).split() if word in _NUMBER_WORDS}
-    return found
-
-
-def straighten_quotes(text: str) -> str:
-    """Curly apostrophes and quotes become straight ones, so "I\u2019ll" is checked like "I'll"."""
-    return text.replace("\u2019", "'").replace("\u2018", "'").replace("\u201c", '"').replace("\u201d", '"')
-
-
-def _content_words(text: str) -> set[str]:
-    return {word for word in normalise(text).split() if len(word) >= 4 and word not in _STOPWORDS}
-
 
 @dataclass
 class DeterministicResult:
