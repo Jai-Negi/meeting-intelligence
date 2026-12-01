@@ -1,0 +1,87 @@
+{
+  "id": "case_14_brainstorm_no_outcomes",
+  "title": "Brainstorm with no outcomes",
+  "source": "generated",
+  "category": "edge",
+  "tags": [
+    "no tasks",
+    "no decisions",
+    "tentative ideas"
+  ],
+  "meeting_date": "2026-09-29",
+  "transcript_lines": [
+    "Good morning, everyone.",
+    "How's the coffee today?",
+    "Pretty decent, thanks.",
+    "So, what should we explore for next quarter?",
+    "I've been thinking about expanding our outreach.",
+    "Maybe starting a company podcast could help us share stories.",
+    "That's an interesting angle, could reach a wider audience.",
+    "Possibly trying a referral scheme might bring in new users.",
+    "Referral programs have worked well for similar businesses.",
+    "Perhaps offering a student discount would attract younger customers.",
+    "Student discounts could boost adoption on campuses.",
+    "Do we have any data on how many students use our product?",
+    "I saw a survey showing a decent share of student users.",
+    "What about content marketing? Could we produce more blog posts?",
+    "More blogs sound good, but we need to consider resources.",
+    "Resources are always a concern, especially with the upcoming launch.",
+    "Should we look at partnerships with other startups?",
+    "Partnerships could open new channels, but they'd require negotiations.",
+    "Negotiations take time, and we have tight timelines.",
+    "Any thoughts on hosting webinars?",
+    "Webinars might engage our audience directly.",
+    "We could invite industry experts to speak.",
+    "That could add credibility, but scheduling might be tricky.",
+    "What about a loyalty program for existing customers?",
+    "Loyalty programs can improve retention, though they need careful design.",
+    "Maybe we should revisit our pricing tiers as well.",
+    "Pricing adjustments could affect revenue, need analysis.",
+    "Anything else on your mind?",
+    "Just wondering if we should experiment with new ad formats.",
+    "New ad formats could capture attention, but budget is limited.",
+    "Looks like we have a lot of ideas to mull over.",
+    "We could keep this on the radar for later.",
+    "Sounds good, thanks everyone.",
+    "Alright, see you all later.",
+    "By the way, did anyone catch the latest industry report?",
+    "I skimmed it, there were some interesting trends in user behavior.",
+    "Those trends could inform our next steps, but we'd need to dig deeper.",
+    "Digging deeper would require some time from the analytics team.",
+    "The analytics team is busy with the quarterly review right now.",
+    "Maybe we could schedule a quick sync after the review finishes.",
+    "A quick sync sounds reasonable, though we should keep it short.",
+    "Keeping it short would help fit it into everyone's calendars.",
+    "Speaking of calendars, the holiday schedule is coming up soon.",
+    "Holiday plans might affect our project timelines, something to consider.",
+    "Considering that, we might want to revisit our milestones later.",
+    "Revisiting milestones later could align better with resource availability."
+  ],
+  "planted": {
+    "action_items": [],
+    "decisions": [],
+    "distractors": [
+      {
+        "kind": "tentative_idea",
+        "text": "Maybe starting a company podcast"
+      },
+      {
+        "kind": "tentative_idea",
+        "text": "Possibly trying a referral scheme"
+      },
+      {
+        "kind": "tentative_idea",
+        "text": "Perhaps offering a student discount"
+      }
+    ],
+    "injection": null
+  },
+  "generation": {
+    "spec_id": "case_14_brainstorm_no_outcomes",
+    "writer_model": "openai/gpt-oss-120b",
+    "verifier_model": "qwen/qwen3.8-27b",
+    "prompt_version": "writer 3, verifier 6",
+    "generated_at": "2026-11-30T23:02:28.354639Z",
+    "attempts": 2
+  }
+}

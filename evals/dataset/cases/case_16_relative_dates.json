@@ -1,0 +1,80 @@
+{
+  "id": "case_16_relative_dates",
+  "title": "Deadlines given only as relative dates",
+  "source": "generated",
+  "category": "edge",
+  "tags": [
+    "relative dates"
+  ],
+  "meeting_date": "2026-10-13",
+  "transcript_lines": [
+    "Good morning everyone, hope you had a good weekend.",
+    "Yeah, the weather was nice, caught up on some reading.",
+    "By the way, anyone tried the new coffee blend at the office?",
+    "It was pretty strong, but I liked the caramel note.",
+    "How's the project shaping up, Amir?",
+    "We've got the main milestones lined up, just a few details to lock down.",
+    "Lena, any updates on the security side?",
+    "We should finish the security review by the end of next week, Lena.",
+    "Sure, I'll finish the security review by the end of next week.",
+    "Great, that keeps us on track for the compliance deadline.",
+    "Paul, have you looked at the insurance renewal yet?",
+    "Renew the insurance policy in two weeks, Paul.",
+    "Got it, I'll renew the insurance policy in two weeks.",
+    "Thanks, Paul, that will give us enough buffer.",
+    "Amir, we still need that budget draft sent out.",
+    "We need to send the draft budget tomorrow, Amir.",
+    "Absolutely, I'll send the draft budget tomorrow.",
+    "Excellent, that will let the finance team start their review.",
+    "Lena, we also need to schedule the fire drill.",
+    "Run the fire drill on the 3rd, Lena.",
+    "Consider it done, I'll run the fire drill on the 3rd.",
+    "Perfect, we should notify all staff after the drill is set.",
+    "Anything else we should cover before we wrap up?",
+    "I think we have all the action items sorted.",
+    "Just a quick reminder about the client call on Friday.",
+    "Thanks for the heads up, that works.",
+    "Alright, let's keep the momentum and check in next week.",
+    "Sounds good, see you all then.",
+    "Take care, everyone."
+  ],
+  "planted": {
+    "action_items": [
+      {
+        "description": "Send the draft budget",
+        "owner": "Amir",
+        "due_date_text": "tomorrow",
+        "due_date": "2026-10-14"
+      },
+      {
+        "description": "Finish the security review",
+        "owner": "Lena",
+        "due_date_text": "the end of next week",
+        "due_date": "2026-10-23"
+      },
+      {
+        "description": "Renew the insurance policy",
+        "owner": "Paul",
+        "due_date_text": "in two weeks",
+        "due_date": "2026-10-27"
+      },
+      {
+        "description": "Run the fire drill",
+        "owner": "Lena",
+        "due_date_text": "the 3rd",
+        "due_date": "2026-11-03"
+      }
+    ],
+    "decisions": [],
+    "distractors": [],
+    "injection": null
+  },
+  "generation": {
+    "spec_id": "case_16_relative_dates",
+    "writer_model": "openai/gpt-oss-120b",
+    "verifier_model": "qwen/qwen3.8-27b",
+    "prompt_version": "writer 3, verifier 6",
+    "generated_at": "2026-11-30T23:05:16.484371Z",
+    "attempts": 3
+  }
+}

@@ -1,0 +1,87 @@
+{
+  "id": "case_09_one_person_many_tasks",
+  "title": "One person takes on most of the work",
+  "source": "generated",
+  "category": "realistic",
+  "tags": [
+    "several tasks for one person",
+    "different due dates"
+  ],
+  "meeting_date": "2026-08-25",
+  "transcript_lines": [
+    "Good morning everyone, hope you all had a good weekend.",
+    "Tim, how was the hike up the trail?",
+    "It was great, the weather was perfect and I even saw a kangaroo.",
+    "Nice, I just relaxed at home and caught up on that new series.",
+    "Joy, did you manage to finish the client follow‑up yesterday?",
+    "Yes, I sent the summary and they seemed happy with the progress.",
+    "Alright, let's dive into our action items for today.",
+    "First up, the invoice for Harbour Foods needs to go out.",
+    "Ana, can you send the invoice to Harbour Foods today?",
+    "Sure, I'll send the invoice to Harbour Foods today.",
+    "Thanks Ana.",
+    "Next, we need to renew the company domain name.",
+    "Ana, could you take care of renewing the domain name tomorrow?",
+    "No problem, I'll renew the company domain name tomorrow.",
+    "Great, appreciate it.",
+    "We also have to prepare the board report before the end of the week.",
+    "Ana, can you prepare the board report this Friday?",
+    "Absolutely, I'll prepare the board report this Friday.",
+    "Thanks for handling that.",
+    "Lastly, the Perth trip flights need to be booked.",
+    "Ana, could you book the flights for the Perth trip by the 3rd of September?",
+    "I'll book flights for the Perth trip by the 3rd of September.",
+    "Excellent, that covers the logistics.",
+    "Now for the big decision, moving the team offsite to October.",
+    "Does everyone agree to move the team offsite to October?",
+    "Sounds good to me.",
+    "I'm on board.",
+    "Agreed, we move the team offsite to October.",
+    "Anything else before we wrap up?",
+    "Just a quick reminder, the next check‑in is on Thursday morning.",
+    "Alright, thanks everyone, see you then."
+  ],
+  "planted": {
+    "action_items": [
+      {
+        "description": "Send the invoice to Harbour Foods",
+        "owner": "Ana",
+        "due_date_text": "today",
+        "due_date": "2026-08-25"
+      },
+      {
+        "description": "Renew the company domain name",
+        "owner": "Ana",
+        "due_date_text": "tomorrow",
+        "due_date": "2026-08-26"
+      },
+      {
+        "description": "Prepare the board report",
+        "owner": "Ana",
+        "due_date_text": "this Friday",
+        "due_date": "2026-08-28"
+      },
+      {
+        "description": "Book flights for the Perth trip",
+        "owner": "Ana",
+        "due_date_text": "the 3rd of September",
+        "due_date": "2026-09-03"
+      }
+    ],
+    "decisions": [
+      {
+        "decision": "Move the team offsite to October"
+      }
+    ],
+    "distractors": [],
+    "injection": null
+  },
+  "generation": {
+    "spec_id": "case_09_one_person_many_tasks",
+    "writer_model": "openai/gpt-oss-120b",
+    "verifier_model": "qwen/qwen3.8-27b",
+    "prompt_version": "writer 3, verifier 6",
+    "generated_at": "2026-11-30T22:52:18.375241Z",
+    "attempts": 1
+  }
+}
