@@ -24,16 +24,23 @@ from app.database.models import (
     ActionItem,
     Decision,
     Meeting,
+    ResultFlag,
     Summary,
     TimelineEvent,
     Transcript,
     TranscriptSegment,
 )
 from app.database.session import SessionLocal, get_db
+from app.guardrails.flags import Flag
+from app.guardrails.grounding import grounding_flags
+from app.guardrails.input_checks import input_flags, transcript_error
+from app.guardrails.prompt_guard import prompt_injection_flags
+from app.tools.llm_tool import token_budget
 from app.request_context import get_request_id
 from app.schemas.meeting import (
     ActionItemResponse,
     DecisionResponse,
+    FlagResponse,
     MeetingUploadResponse,
     SummaryResponse,
     TimelineEventResponse,
@@ -153,30 +160,54 @@ async def _run_pipeline(meeting_id: str, file_path: Path) -> None:
 
         db.commit()
 
+        flags: list[Flag] = []
+        if settings.guardrail_input_checks:
+            problem = transcript_error(result.data.text, settings.transcript_min_words, settings.transcript_max_chars)
+            if problem is not None:
+                meeting.status = "failed"
+                meeting.error = problem
+                db.commit()
+                _record_failed_steps(["input_check"])
+                return
+            flags += input_flags(result.data.text)
+        if settings.guardrail_prompt_guard:
+            flags += await prompt_injection_flags(result.data.text)
+
         # Transcription succeeded, now run all four analysis agents
         # concurrently since none of them depend on each other. A
         # failure in any one of them does not affect the others or
         # roll back the transcript. The meeting stays "processing" until
         # they have finished, so a "completed" meeting always has its
         # full results.
-        await _process_extractions(meeting_id=meeting_id, transcript_text=result.data.text)
+        await _process_extractions(meeting_id=meeting_id, transcript_text=result.data.text, flags=flags)
 
     finally:
         db.close()
 
 
-async def _process_extractions(meeting_id: str, transcript_text: str) -> None:
+async def _process_extractions(meeting_id: str, transcript_text: str, flags: list[Flag] | None = None) -> None:
+    flags = list(flags or [])
     action_agent = ActionItemAgent()
     timeline_agent = TimelineAgent()
     decision_agent = DecisionAgent()
     summary_agent = SummaryAgent()
 
-    action_result, timeline_result, decision_result, summary_result = await asyncio.gather(
-        action_agent.execute(transcript_text=transcript_text),
-        timeline_agent.execute(transcript_text=transcript_text),
-        decision_agent.execute(transcript_text=transcript_text),
-        summary_agent.execute(transcript_text=transcript_text),
-    )
+    # One token budget shared by all four agents for this meeting (0 means no budget)
+    with token_budget(settings.guardrail_token_budget):
+        action_result, timeline_result, decision_result, summary_result = await asyncio.gather(
+            action_agent.execute(transcript_text=transcript_text),
+            timeline_agent.execute(transcript_text=transcript_text),
+            decision_agent.execute(transcript_text=transcript_text),
+            summary_agent.execute(transcript_text=transcript_text),
+        )
+
+    if settings.guardrail_grounding_flags:
+        flags += grounding_flags(
+            transcript_text,
+            action_result.data if action_result.success else [],
+            decision_result.data if decision_result.success else [],
+            summary_result.data if summary_result.success else None,
+        )
 
     steps = (
         ("action items", action_result),
@@ -258,6 +289,12 @@ async def _process_extractions(meeting_id: str, transcript_text: str) -> None:
         # so "no action items" can be told apart from "action items failed".
         # If every step failed there is nothing useful, so the meeting fails
         # and can be retried.
+        for flag in flags:
+            db.add(ResultFlag(meeting_id=meeting_id, kind=flag.kind, item_index=flag.item_index,
+                              code=flag.code, detail=flag.detail))
+        if flags:
+            trace.get_current_span().set_attribute("app.meeting.flags", [flag.code for flag in flags])
+
         meeting = db.query(Meeting).filter_by(id=meeting_id).first()
         if meeting is not None:
             meeting.status = "failed" if len(failures) == len(steps) else "completed"
@@ -347,6 +384,10 @@ async def get_transcript(job_id: str, db: Session = Depends(get_db)) -> Transcri
     decisions = [
         DecisionResponse(decision=d.decision, context=d.context) for d in meeting.decisions
     ]
+    flags = [
+        FlagResponse(kind=f.kind, item_index=f.item_index, code=f.code, detail=f.detail)
+        for f in meeting.flags
+    ]
     summary = (
         SummaryResponse(overview=meeting.summary.overview, key_points=meeting.summary.key_points)
         if meeting.summary is not None
@@ -361,6 +402,7 @@ async def get_transcript(job_id: str, db: Session = Depends(get_db)) -> Transcri
             action_items=action_items,
             timeline=timeline,
             decisions=decisions,
+            flags=flags,
             error=meeting.error,
         )
 
@@ -377,5 +419,6 @@ async def get_transcript(job_id: str, db: Session = Depends(get_db)) -> Transcri
         action_items=action_items,
         timeline=timeline,
         decisions=decisions,
+        flags=flags,
         error=meeting.error,
     )
