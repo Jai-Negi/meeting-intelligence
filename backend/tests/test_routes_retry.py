@@ -107,13 +107,15 @@ def test_retry_clears_leftovers_so_results_are_not_duplicated(client, monkeypatc
     finally:
         db.close()
     new_item = SimpleNamespace(description="fresh item", owner=None, due_date=None)
-    _use_fake_agents(monkeypatch, _ok(_transcript("new text")), actions=[new_item])
+    # A full sentence, because the input check rejects a transcript shorter than three words
+    new_text = "We agreed on the new plan today."
+    _use_fake_agents(monkeypatch, _ok(_transcript(new_text)), actions=[new_item])
 
     client.post(f"/meetings/{job_id}/retry")
 
     body = client.get(f"/meetings/{job_id}").json()
-    assert body["text"] == "new text"
-    assert [s["text"] for s in body["segments"]] == ["new text"]
+    assert body["text"] == new_text
+    assert [s["text"] for s in body["segments"]] == [new_text]
     assert [a["description"] for a in body["action_items"]] == ["fresh item"]
     assert body["status"] == "completed"
     assert body["summary"]["overview"] == "Shipping on Friday."
