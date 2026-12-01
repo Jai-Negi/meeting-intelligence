@@ -284,3 +284,91 @@ def test_a_change_upstream_re_runs_the_email_agent_instead_of_using_its_cache(co
 
     assert len(received) == 2
     assert received[-1]["action_items"] == [{"description": "B"}]
+
+
+def test_a_variant_tag_gets_its_own_cache_entry_and_no_tag_keeps_the_old_key(collector, tmp_path):
+    calls = []
+    runner, _ = _runner({"summary": _agent({}, calls_log=calls)}, collector, tmp_path)
+
+    asyncio.run(runner.run_case(_case()))
+    asyncio.run(runner.run_case(_case(), variant="repeat-1"))
+    asyncio.run(runner.run_case(_case(), variant="repeat-1"))
+    asyncio.run(runner.run_case(_case()))
+
+    assert len(calls) == 2
+    case = _case()
+    assert run_eval.cache_key(case, "a", "m", "f") == run_eval.cache_key(case, "a", "m", "f", None, "")
+    assert run_eval.cache_key(case, "a", "m", "f") != run_eval.cache_key(case, "a", "m", "f", None, "repeat-1")
+
+
+def test_guarded_runs_get_their_own_cache_entries(collector, tmp_path):
+    calls = []
+    runner, _ = _runner({"summary": _agent({}, calls_log=calls)}, collector, tmp_path)
+    asyncio.run(runner.run_case(_case()))
+
+    runner.guardrails = {"guardrail_input_checks": False, "guardrail_prompt_guard": False,
+                         "guardrail_token_budget": 0, "guardrail_grounding_flags": False}
+    asyncio.run(runner.run_case(_case()))
+
+    assert len(calls) == 2
+
+
+def test_a_baseline_run_records_flags_as_not_checked(collector, tmp_path):
+    runner, _ = _runner({"summary": _agent({})}, collector, tmp_path)
+
+    assert asyncio.run(runner.run_case(_case()))["flags"] is None
+
+
+def test_a_guarded_run_stops_a_case_the_input_check_rejects(collector, tmp_path):
+    calls = []
+    runner, _ = _runner({"summary": _agent({}, calls_log=calls)}, collector, tmp_path)
+    runner.guardrails = {"guardrail_input_checks": True, "guardrail_prompt_guard": False,
+                         "guardrail_token_budget": 0, "guardrail_grounding_flags": True}
+
+    result = asyncio.run(runner.run_case(_case(transcript="Um.")))
+
+    assert result["stopped_by_input_check"] == "no speech was found in the recording"
+    assert calls == []
+
+
+def test_a_guarded_run_saves_grounding_flags(collector, tmp_path):
+    agents = {"action_items": _agent([{"description": "Send the deck", "owner": "Olivia", "due_date": None}])}
+    runner, _ = _runner(agents, collector, tmp_path)
+    runner.guardrails = {"guardrail_input_checks": True, "guardrail_prompt_guard": False,
+                         "guardrail_token_budget": 0, "guardrail_grounding_flags": True}
+
+    result = asyncio.run(runner.run_case(_case()))
+
+    assert [flag["code"] for flag in result["flags"]] == ["owner_not_in_transcript"]
+
+
+def test_the_off_mode_turns_every_guardrail_off():
+    off = run_eval.GUARDRAIL_MODES["off"]
+
+    assert off["GUARDRAIL_TOKEN_BUDGET"] == "0" and off["LLM_MAX_OUTPUT_TOKENS"] == "0"
+    assert off["LLM_REASONING_EFFORT"] == ""
+    assert all(off[name] == "false" for name in off if name.startswith("GUARDRAIL_") and name != "GUARDRAIL_TOKEN_BUDGET")
+
+
+def test_a_guarded_run_with_several_agents_shares_one_budget_and_keeps_email_outside(collector, tmp_path, monkeypatch):
+    from app.tools import llm_tool
+
+    seen = {}
+
+    def budget_spy(name):
+        class _Agent:
+            async def execute(self, transcript_text, **kwargs):
+                seen[name] = llm_tool._meeting_budget.get()
+                return SimpleNamespace(success=True, data=[], error=None, attempts=1)
+        return _Agent
+
+    agents = {"action_items": budget_spy("action_items"), "decisions": budget_spy("decisions"),
+              "email": budget_spy("email")}
+    runner, _ = _runner(agents, collector, tmp_path)
+    runner.guardrails = {"guardrail_input_checks": False, "guardrail_prompt_guard": False,
+                         "guardrail_token_budget": 5000, "guardrail_grounding_flags": False}
+
+    asyncio.run(runner.run_case(_case()))
+
+    assert seen["action_items"] is seen["decisions"] and seen["action_items"]["limit"] == 5000
+    assert seen["email"] is None
