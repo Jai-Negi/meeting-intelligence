@@ -56,7 +56,7 @@ def test_real_agent_is_wired_through_to_the_language_model(client, monkeypatch):
     job_id = _seed_meeting()
     prompts = []
 
-    async def fake_llm(prompt, system=None):
+    async def fake_llm(prompt, system=None, **kwargs):
         prompts.append(prompt)
         return json.dumps({"subject": "Follow up", "body": "Hi all,\n\n[Your name]"})
 
