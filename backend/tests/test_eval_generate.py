@@ -137,3 +137,44 @@ def test_rejected_drafts_are_only_kept_when_asked(tmp_path):
 
     saved = json.loads((keep / f"{SPEC.id}_attempt_1.json").read_text())
     assert saved == {"failures": ["too short"], "transcript_lines": LINES}
+
+
+def test_a_daily_limit_stops_the_run_cleanly_and_is_logged(tmp_path):
+    from evals.groq_client import GroqLimitReached
+
+    class _LimitedWriter(_FakeWriter):
+        def chat_json(self, **kwargs):
+            if self.prompts:
+                raise GroqLimitReached("openai/gpt-oss-120b limit reached, Groq asked to wait 2400s")
+            return super().chat_json(**kwargs)
+
+    second = next(spec for spec in SPECS if spec.id == "case_16_relative_dates")
+    log = generate.run((SPEC, second), _LimitedWriter(), cases_dir=tmp_path, log_path=tmp_path / "log.json",
+                       verify_fn=_verifier((True, [])))
+
+    assert (tmp_path / f"{SPEC.id}.json").exists()
+    assert not (tmp_path / f"{second.id}.json").exists()
+    assert log["stopped_early"]["at_spec"] == second.id
+    assert "limit reached" in log["stopped_early"]["reason"]
+
+
+def test_a_discarded_spec_is_not_tried_again_unless_forced(tmp_path):
+    log_path = tmp_path / "log.json"
+    generate.run((SPEC,), _FakeWriter(), cases_dir=tmp_path, log_path=log_path,
+                 verify_fn=_verifier(*[(False, ["too short"])] * 3))
+    writer = _FakeWriter()
+
+    generate.run((SPEC,), writer, cases_dir=tmp_path, log_path=log_path, verify_fn=_verifier())
+    assert writer.prompts == []
+
+    generate.run((SPEC,), writer, cases_dir=tmp_path, log_path=log_path, force=True, verify_fn=_verifier((True, [])))
+    assert len(writer.prompts) == 1
+
+
+def test_a_completed_run_clears_an_earlier_stopped_note(tmp_path):
+    log_path = tmp_path / "log.json"
+    log_path.write_text(json.dumps({"specs": {}, "stopped_early": {"at_spec": "x", "reason": "limit"}}))
+
+    log = generate.run((SPEC,), _FakeWriter(), cases_dir=tmp_path, log_path=log_path, verify_fn=_verifier((True, [])))
+
+    assert "stopped_early" not in log

@@ -19,7 +19,7 @@ from pathlib import Path
 from typing import Callable
 
 from evals.dataset import CASES_DIR, Case, Generation
-from evals.groq_client import GroqJSONClient, load_api_key
+from evals.groq_client import GroqClientError, GroqJSONClient, load_api_key
 from evals.synthetic.specs import SPECS, Spec
 from evals.synthetic.verify import VERIFIER_PROMPT_VERSION, Verification, verify
 
@@ -177,11 +177,23 @@ def run(
     keep_rejected: Path | None = None,
 ) -> dict:
     existing_log = json.loads(log_path.read_text()) if log_path.exists() else {"specs": {}}
+    # A note from an earlier stopped run no longer applies; this run sets its own if it stops
+    existing_log.pop("stopped_early", None)
     for spec in specs:
         if (cases_dir / f"{spec.id}.json").exists() and not force:
             print(f"skip {spec.id}: already generated")
             continue
-        case, entry = generate_case(spec, client, verify_fn, keep_rejected=keep_rejected)
+        if existing_log["specs"].get(spec.id, {}).get("status") == "discarded" and not force:
+            # Discarded after MAX_ATTEMPTS drafts: recorded, and not tried again unless forced
+            print(f"skip {spec.id}: discarded earlier")
+            continue
+        try:
+            case, entry = generate_case(spec, client, verify_fn, keep_rejected=keep_rejected)
+        except GroqClientError as exc:
+            # Usually a daily limit. Stop cleanly; existing cases are skipped on the next run.
+            existing_log["stopped_early"] = {"at_spec": spec.id, "reason": str(exc)}
+            print(f"stopped at {spec.id}: {exc}")
+            break
         existing_log["specs"][spec.id] = entry
         if case is not None:
             save_case(case, cases_dir)
