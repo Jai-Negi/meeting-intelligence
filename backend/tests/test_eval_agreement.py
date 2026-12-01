@@ -125,3 +125,37 @@ def test_the_known_truth_check_counts_supported_verdicts_on_matched_items():
 
     assert result["judge-a"] == {"called_supported": 3, "known_supported_items": 3, "rate": 1.0}
     assert result["judge-b"] == {"called_supported": 3, "known_supported_items": 4, "rate": 0.75}
+
+
+def test_an_item_is_missing_only_when_every_judge_reports_it():
+    missing = {
+        "judge-a": [{"line": 7, "what": "Ben chases Hannah"}, {"line": 14, "what": "Book a room for the retro"}],
+        "judge-b": [{"line": 7, "what": "Chase Hannah for sign off"}],
+    }
+
+    assert agreement.consensus_missing(missing) == [{"line": 7, "what": "Ben chases Hannah"}]
+
+
+def test_judges_can_agree_by_description_on_different_lines():
+    missing = {
+        "judge-a": [{"line": 6, "what": "Ben will chase Hannah for marketing sign off"}],
+        "judge-b": [{"line": 7, "what": "Chase Hannah about the marketing sign off"}],
+    }
+
+    assert [item["line"] for item in agreement.consensus_missing(missing)] == [6]
+
+
+def test_one_judge_reporting_alone_never_counts():
+    assert agreement.consensus_missing({"judge-a": [], "judge-b": [{"line": 3, "what": "x"}]}) == []
+    assert agreement.consensus_missing({"judge-a": [{"line": 3, "what": "x"}], "judge-b": []}) == []
+    assert agreement.consensus_missing({}) == []
+
+
+def test_with_three_judges_two_reporting_is_not_enough():
+    missing = {
+        "a": [{"line": 7, "what": "Ben chases Hannah"}],
+        "b": [{"line": 7, "what": "Chase Hannah"}],
+        "c": [],
+    }
+
+    assert agreement.consensus_missing(missing) == []

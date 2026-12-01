@@ -142,3 +142,31 @@ def known_truth_check(matched_ids: dict[str, list[str]], judgements: dict[str, d
             "rate": round(sum(answered) / len(answered), 3) if answered else None,
         }
     return result
+
+
+CONSENSUS_RULE = (
+    "An item counts as missing only when every judge reports it, on the same transcript line or with a "
+    "matching description. Each judge's own list is kept, so a judge that over-reports stays visible."
+)
+
+
+def consensus_missing(missing_by_judge: dict[str, list[dict]]) -> list[dict]:
+    """Missing items every judge reported, matched by line number or by description.
+
+    missing_by_judge is {judge model: [{"line": n, "what": text}, ...]}. The first judge's
+    wording is kept for each agreed item.
+    """
+    from evals.metrics import match_level
+
+    judges = list(missing_by_judge)
+    if not judges:
+        return []
+    agreed = []
+    for item in missing_by_judge[judges[0]]:
+        if all(
+            any(other["line"] == item["line"] or match_level(other["what"], item["what"]) == "match"
+                for other in missing_by_judge[judge])
+            for judge in judges[1:]
+        ):
+            agreed.append({"line": item["line"], "what": item["what"]})
+    return agreed
