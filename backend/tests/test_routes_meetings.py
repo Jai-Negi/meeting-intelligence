@@ -529,7 +529,7 @@ def test_a_bad_model_reply_never_leaks_into_errors_logs_spans_or_the_meeting(cli
     caplog.set_level("DEBUG")
     job_id = _seed_meeting()
 
-    async def bad_reply(prompt, system=None):
+    async def bad_reply(prompt, system=None, **kwargs):
         return f"Here you go: {REPLY_SENTINEL} (no JSON, sorry)"
 
     agent_modules = {
