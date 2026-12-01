@@ -29,6 +29,13 @@ class SummaryResponse(BaseModel):
     key_points: list[str] = []
 
 
+class FlagResponse(BaseModel):
+    kind: str
+    item_index: int | None = None
+    code: str
+    detail: str
+
+
 class MeetingUploadResponse(BaseModel):
     job_id: str
     filename: str
@@ -45,4 +52,6 @@ class TranscriptResponse(BaseModel):
     action_items: list[ActionItemResponse] = []
     timeline: list[TimelineEventResponse] = []
     decisions: list[DecisionResponse] = []
+    # What the guardrails noticed; flagged results are still shown
+    flags: list[FlagResponse] = []
     error: str | None = None
