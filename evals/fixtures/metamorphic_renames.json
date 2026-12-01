@@ -1,0 +1,30 @@
+{
+  "about": "Name swaps for the metamorphic rename test on the seed cases. Only people are renamed; places and companies stay. Generated cases take their names from their spec instead.",
+  "renames": {
+    "case_01_standup": {
+      "Tom": "Kofi",
+      "Aisha": "Ingrid",
+      "Ben": "Yusuf",
+      "Hannah": "Matilda"
+    },
+    "case_02_sprint_planning": {
+      "Carlos": "Anders",
+      "Mei": "Leilani",
+      "Jonah": "Tariq"
+    },
+    "case_03_client_call": {
+      "Grace": "Beatrix",
+      "Daniel": "Ravi"
+    },
+    "case_04_incident_review": {
+      "Marcus": "Otto",
+      "Lena": "Signe",
+      "Dev": "Rafael",
+      "Sophie": "Noor"
+    },
+    "case_05_budget_review": {
+      "Raj": "Emil",
+      "Olivia": "Freya"
+    }
+  }
+}
