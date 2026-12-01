@@ -18,7 +18,7 @@ class _FakeLLM:
         self.replies = list(replies)
         self.calls = []
 
-    async def __call__(self, prompt, system=None):
+    async def __call__(self, prompt, system=None, **kwargs):
         self.calls.append({"prompt": prompt, "system": system})
         reply = self.replies.pop(0) if len(self.replies) > 1 else self.replies[0]
         if isinstance(reply, Exception):
