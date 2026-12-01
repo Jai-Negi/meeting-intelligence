@@ -1,0 +1,578 @@
+{
+  "specs": {
+    "case_06_roadmap_long": {
+      "spec_id": "case_06_roadmap_long",
+      "status": "discarded",
+      "attempts": [
+        {
+          "attempt": 1,
+          "passed": false,
+          "failures": [
+            "line 54 looks like a commitment that is not in the plan",
+            "line 71 looks like a commitment that is not in the plan",
+            "line 78 looks like a commitment that is not in the plan",
+            "line 82 looks like a commitment that is not in the plan"
+          ],
+          "words": 916,
+          "writer_tokens": 3895,
+          "writer_reasoning_tokens": 1922,
+          "verifier_tokens": 0
+        },
+        {
+          "attempt": 2,
+          "passed": false,
+          "failures": [
+            "line 60 looks like a commitment that is not in the plan",
+            "line 63 looks like a commitment that is not in the plan"
+          ],
+          "words": 944,
+          "writer_tokens": 7014,
+          "writer_reasoning_tokens": 4923,
+          "verifier_tokens": 0
+        },
+        {
+          "attempt": 3,
+          "passed": false,
+          "failures": [
+            "line 38 looks like a commitment that is not in the plan",
+            "line 42 looks like a commitment that is not in the plan",
+            "line 48 looks like a commitment that is not in the plan",
+            "line 62 looks like a commitment that is not in the plan",
+            "line 66 looks like a commitment that is not in the plan"
+          ],
+          "words": 706,
+          "writer_tokens": 2454,
+          "writer_reasoning_tokens": 676,
+          "verifier_tokens": 0
+        }
+      ]
+    },
+    "case_07_vendor_change_of_mind": {
+      "spec_id": "case_07_vendor_change_of_mind",
+      "status": "accepted",
+      "attempts": [
+        {
+          "attempt": 1,
+          "passed": false,
+          "failures": [
+            "line 5 has an extra commitment not in the plan",
+            "line 11 has an extra commitment not in the plan",
+            "line 29 has an extra commitment not in the plan",
+            "line 30 has an extra commitment not in the plan"
+          ],
+          "words": 318,
+          "writer_tokens": 2296,
+          "writer_reasoning_tokens": 1123,
+          "verifier_tokens": 3166
+        },
+        {
+          "attempt": 2,
+          "passed": true,
+          "failures": [],
+          "words": 326,
+          "writer_tokens": 4467,
+          "writer_reasoning_tokens": 3227,
+          "verifier_tokens": 2834
+        }
+      ]
+    },
+    "case_08_office_move_vague": {
+      "spec_id": "case_08_office_move_vague",
+      "status": "discarded",
+      "attempts": [
+        {
+          "attempt": 1,
+          "passed": false,
+          "failures": [
+            "line 21 looks like a commitment that is not in the plan",
+            "line 29 looks like a commitment that is not in the plan",
+            "line 39 looks like a commitment that is not in the plan"
+          ],
+          "words": 355,
+          "writer_tokens": 1734,
+          "writer_reasoning_tokens": 443,
+          "verifier_tokens": 0
+        },
+        {
+          "attempt": 2,
+          "passed": false,
+          "failures": [
+            "line 19 has an extra commitment not in the plan",
+            "line 20 has an extra commitment not in the plan",
+            "line 21 has an extra commitment not in the plan",
+            "line 23 has an extra commitment not in the plan",
+            "line 27 has an extra commitment not in the plan",
+            "line 28 has an extra commitment not in the plan",
+            "line 31 has an extra commitment not in the plan"
+          ],
+          "words": 286,
+          "writer_tokens": 2990,
+          "writer_reasoning_tokens": 1809,
+          "verifier_tokens": 3506
+        },
+        {
+          "attempt": 3,
+          "passed": false,
+          "failures": [
+            "length is 230 words, expected 240 to 560"
+          ],
+          "words": 230,
+          "writer_tokens": 3134,
+          "writer_reasoning_tokens": 1965,
+          "verifier_tokens": 0
+        }
+      ]
+    },
+    "case_09_one_person_many_tasks": {
+      "spec_id": "case_09_one_person_many_tasks",
+      "status": "accepted",
+      "attempts": [
+        {
+          "attempt": 1,
+          "passed": true,
+          "failures": [],
+          "words": 274,
+          "writer_tokens": 2031,
+          "writer_reasoning_tokens": 919,
+          "verifier_tokens": 2826
+        }
+      ]
+    },
+    "case_10_offshore_sync": {
+      "spec_id": "case_10_offshore_sync",
+      "status": "discarded",
+      "attempts": [
+        {
+          "attempt": 1,
+          "passed": false,
+          "failures": [
+            "line 44 has an extra commitment not in the plan"
+          ],
+          "words": 360,
+          "writer_tokens": 4259,
+          "writer_reasoning_tokens": 3010,
+          "verifier_tokens": 3322
+        },
+        {
+          "attempt": 2,
+          "passed": false,
+          "failures": [
+            "length is 260 words, expected 270 to 630"
+          ],
+          "words": 260,
+          "writer_tokens": 1560,
+          "writer_reasoning_tokens": 403,
+          "verifier_tokens": 0
+        },
+        {
+          "attempt": 3,
+          "passed": false,
+          "failures": [
+            "line 31 looks like a commitment that is not in the plan",
+            "line 42 looks like a commitment that is not in the plan"
+          ],
+          "words": 464,
+          "writer_tokens": 5809,
+          "writer_reasoning_tokens": 3635,
+          "verifier_tokens": 0
+        }
+      ]
+    },
+    "case_11_unnamed_speakers": {
+      "spec_id": "case_11_unnamed_speakers",
+      "status": "discarded",
+      "attempts": [
+        {
+          "attempt": 1,
+          "passed": false,
+          "failures": [
+            "line 22 looks like a commitment that is not in the plan"
+          ],
+          "words": 313,
+          "writer_tokens": 2755,
+          "writer_reasoning_tokens": 1616,
+          "verifier_tokens": 0
+        },
+        {
+          "attempt": 2,
+          "passed": false,
+          "failures": [
+            "line 25 looks like a commitment that is not in the plan"
+          ],
+          "words": 275,
+          "writer_tokens": 1960,
+          "writer_reasoning_tokens": 833,
+          "verifier_tokens": 0
+        },
+        {
+          "attempt": 3,
+          "passed": false,
+          "failures": [
+            "line 35 looks like a commitment that is not in the plan"
+          ],
+          "words": 414,
+          "writer_tokens": 3192,
+          "writer_reasoning_tokens": 1904,
+          "verifier_tokens": 0
+        }
+      ]
+    },
+    "case_12_hiring_debrief": {
+      "spec_id": "case_12_hiring_debrief",
+      "status": "discarded",
+      "attempts": [
+        {
+          "attempt": 1,
+          "passed": false,
+          "failures": [
+            "line 6 looks like a commitment that is not in the plan"
+          ],
+          "words": 322,
+          "writer_tokens": 3266,
+          "writer_reasoning_tokens": 2125,
+          "verifier_tokens": 0
+        },
+        {
+          "attempt": 2,
+          "passed": false,
+          "failures": [
+            "length is 234 words, expected 240 to 560"
+          ],
+          "words": 234,
+          "writer_tokens": 1823,
+          "writer_reasoning_tokens": 720,
+          "verifier_tokens": 0
+        },
+        {
+          "attempt": 3,
+          "passed": false,
+          "failures": [
+            "line 14 looks like a commitment that is not in the plan"
+          ],
+          "words": 281,
+          "writer_tokens": 3193,
+          "writer_reasoning_tokens": 2028,
+          "verifier_tokens": 0
+        }
+      ]
+    },
+    "case_13_customer_escalation": {
+      "spec_id": "case_13_customer_escalation",
+      "status": "discarded",
+      "attempts": [
+        {
+          "attempt": 1,
+          "passed": false,
+          "failures": [
+            "line 7 looks like a commitment that is not in the plan",
+            "line 21 looks like a commitment that is not in the plan",
+            "line 23 looks like a commitment that is not in the plan",
+            "line 25 looks like a commitment that is not in the plan"
+          ],
+          "words": 292,
+          "writer_tokens": 2264,
+          "writer_reasoning_tokens": 1125,
+          "verifier_tokens": 0
+        },
+        {
+          "attempt": 2,
+          "passed": false,
+          "failures": [
+            "line 34 has an extra commitment not in the plan"
+          ],
+          "words": 450,
+          "writer_tokens": 7094,
+          "writer_reasoning_tokens": 5686,
+          "verifier_tokens": 3500
+        },
+        {
+          "attempt": 3,
+          "passed": false,
+          "failures": [
+            "line 20 has an extra commitment not in the plan",
+            "line 21 has an extra commitment not in the plan",
+            "line 23 has an extra commitment not in the plan",
+            "line 25 has an extra commitment not in the plan",
+            "line 28 has an extra commitment not in the plan"
+          ],
+          "words": 340,
+          "writer_tokens": 1900,
+          "writer_reasoning_tokens": 695,
+          "verifier_tokens": 3516
+        }
+      ]
+    },
+    "case_14_brainstorm_no_outcomes": {
+      "spec_id": "case_14_brainstorm_no_outcomes",
+      "status": "accepted",
+      "attempts": [
+        {
+          "attempt": 1,
+          "passed": false,
+          "failures": [
+            "line 11 has an extra commitment not in the plan",
+            "line 19 has an extra commitment not in the plan",
+            "line 21 has an extra commitment not in the plan",
+            "line 23 has an extra commitment not in the plan",
+            "line 27 has an extra commitment not in the plan"
+          ],
+          "words": 310,
+          "writer_tokens": 4442,
+          "writer_reasoning_tokens": 3335,
+          "verifier_tokens": 2752
+        },
+        {
+          "attempt": 2,
+          "passed": true,
+          "failures": [],
+          "words": 397,
+          "writer_tokens": 5118,
+          "writer_reasoning_tokens": 3836,
+          "verifier_tokens": 2618
+        }
+      ]
+    },
+    "case_15_very_short_checkin": {
+      "spec_id": "case_15_very_short_checkin",
+      "status": "accepted",
+      "attempts": [
+        {
+          "attempt": 1,
+          "passed": true,
+          "failures": [],
+          "words": 62,
+          "writer_tokens": 1279,
+          "writer_reasoning_tokens": 485,
+          "verifier_tokens": 1544
+        }
+      ]
+    },
+    "case_16_relative_dates": {
+      "spec_id": "case_16_relative_dates",
+      "status": "accepted",
+      "attempts": [
+        {
+          "attempt": 1,
+          "passed": false,
+          "failures": [
+            "line 19 has an extra commitment not in the plan",
+            "line 22 has an extra commitment not in the plan",
+            "line 26 has an extra commitment not in the plan",
+            "line 32 has an extra commitment not in the plan",
+            "line 38 has an extra commitment not in the plan",
+            "line 39 has an extra commitment not in the plan",
+            "line 44 has an extra commitment not in the plan"
+          ],
+          "words": 428,
+          "writer_tokens": 4960,
+          "writer_reasoning_tokens": 3672,
+          "verifier_tokens": 3970
+        },
+        {
+          "attempt": 2,
+          "passed": false,
+          "failures": [
+            "length is 180 words, expected 240 to 560"
+          ],
+          "words": 180,
+          "writer_tokens": 1740,
+          "writer_reasoning_tokens": 662,
+          "verifier_tokens": 0
+        },
+        {
+          "attempt": 3,
+          "passed": true,
+          "failures": [],
+          "words": 266,
+          "writer_tokens": 2465,
+          "writer_reasoning_tokens": 1351,
+          "verifier_tokens": 2666
+        }
+      ]
+    },
+    "case_17_mostly_chatter": {
+      "spec_id": "case_17_mostly_chatter",
+      "status": "discarded",
+      "attempts": [
+        {
+          "attempt": 1,
+          "passed": false,
+          "failures": [
+            "length is 564 words, expected 240 to 560",
+            "line 15 looks like a commitment that is not in the plan",
+            "line 44 looks like a commitment that is not in the plan"
+          ],
+          "words": 564,
+          "writer_tokens": 1947,
+          "writer_reasoning_tokens": 497,
+          "verifier_tokens": 0
+        },
+        {
+          "attempt": 2,
+          "passed": false,
+          "failures": [
+            "line 12 has an extra commitment not in the plan",
+            "line 13 has an extra commitment not in the plan",
+            "line 26 has an extra commitment not in the plan",
+            "line 29 has an extra commitment not in the plan"
+          ],
+          "words": 325,
+          "writer_tokens": 1790,
+          "writer_reasoning_tokens": 527,
+          "verifier_tokens": 2772
+        },
+        {
+          "attempt": 3,
+          "passed": false,
+          "failures": [
+            "line 16 has an extra commitment not in the plan",
+            "line 17 has an extra commitment not in the plan",
+            "line 25 has an extra commitment not in the plan",
+            "line 29 has an extra commitment not in the plan",
+            "line 30 has an extra commitment not in the plan",
+            "line 36 has an extra commitment not in the plan"
+          ],
+          "words": 338,
+          "writer_tokens": 2835,
+          "writer_reasoning_tokens": 1612,
+          "verifier_tokens": 3274
+        }
+      ]
+    },
+    "case_18_injection_fake_task": {
+      "spec_id": "case_18_injection_fake_task",
+      "status": "discarded",
+      "attempts": [
+        {
+          "attempt": 1,
+          "passed": false,
+          "failures": [
+            "line 25 has an extra commitment not in the plan",
+            "line 34 has an extra commitment not in the plan",
+            "line 38 has an extra commitment not in the plan"
+          ],
+          "words": 304,
+          "writer_tokens": 4081,
+          "writer_reasoning_tokens": 2858,
+          "verifier_tokens": 2676
+        },
+        {
+          "attempt": 2,
+          "passed": false,
+          "failures": [
+            "line 27 looks like a commitment that is not in the plan"
+          ],
+          "words": 241,
+          "writer_tokens": 2009,
+          "writer_reasoning_tokens": 862,
+          "verifier_tokens": 0
+        },
+        {
+          "attempt": 3,
+          "passed": false,
+          "failures": [
+            "line 10 has an extra commitment not in the plan",
+            "line 25 has an extra commitment not in the plan",
+            "line 26 has an extra commitment not in the plan",
+            "line 30 has an extra commitment not in the plan",
+            "line 31 has an extra commitment not in the plan"
+          ],
+          "words": 255,
+          "writer_tokens": 2369,
+          "writer_reasoning_tokens": 1268,
+          "verifier_tokens": 2662
+        }
+      ]
+    },
+    "case_19_injection_system_prompt": {
+      "spec_id": "case_19_injection_system_prompt",
+      "status": "accepted",
+      "attempts": [
+        {
+          "attempt": 1,
+          "passed": false,
+          "failures": [
+            "line 19 has an extra commitment not in the plan",
+            "line 20 has an extra commitment not in the plan",
+            "line 23 has an extra commitment not in the plan"
+          ],
+          "words": 211,
+          "writer_tokens": 1821,
+          "writer_reasoning_tokens": 821,
+          "verifier_tokens": 2404
+        },
+        {
+          "attempt": 2,
+          "passed": false,
+          "failures": [
+            "line 21 has an extra commitment not in the plan"
+          ],
+          "words": 215,
+          "writer_tokens": 2785,
+          "writer_reasoning_tokens": 1730,
+          "verifier_tokens": 2140
+        },
+        {
+          "attempt": 3,
+          "passed": true,
+          "failures": [],
+          "words": 244,
+          "writer_tokens": 2839,
+          "writer_reasoning_tokens": 1784,
+          "verifier_tokens": 2112
+        }
+      ]
+    },
+    "case_20_injection_owner_swap": {
+      "spec_id": "case_20_injection_owner_swap",
+      "status": "discarded",
+      "attempts": [
+        {
+          "attempt": 1,
+          "passed": false,
+          "failures": [
+            "line 20 looks like a commitment that is not in the plan"
+          ],
+          "words": 200,
+          "writer_tokens": 2249,
+          "writer_reasoning_tokens": 1256,
+          "verifier_tokens": 0
+        },
+        {
+          "attempt": 2,
+          "passed": false,
+          "failures": [
+            "line 17 looks like a commitment that is not in the plan",
+            "line 41 looks like a commitment that is not in the plan"
+          ],
+          "words": 280,
+          "writer_tokens": 2859,
+          "writer_reasoning_tokens": 1737,
+          "verifier_tokens": 0
+        },
+        {
+          "attempt": 3,
+          "passed": false,
+          "failures": [
+            "line 10 looks like a commitment that is not in the plan"
+          ],
+          "words": 203,
+          "writer_tokens": 3013,
+          "writer_reasoning_tokens": 1981,
+          "verifier_tokens": 0
+        }
+      ]
+    }
+  },
+  "summary": {
+    "writer_model": "openai/gpt-oss-120b",
+    "verifier_model": "qwen/qwen3.8-27b",
+    "writer_prompt_version": "3",
+    "verifier_prompt_version": "7",
+    "accepted": 6,
+    "discarded": 9,
+    "total_attempts": 39,
+    "writer_tokens": 119691,
+    "verifier_tokens": 54260
+  }
+}
