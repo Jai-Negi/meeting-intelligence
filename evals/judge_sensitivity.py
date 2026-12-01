@@ -26,6 +26,7 @@ import json  # noqa: E402
 from pathlib import Path  # noqa: E402
 
 from evals.dataset import CASES_DIR, load_case  # noqa: E402
+from evals.agreement import CONSENSUS_RULE, consensus_missing  # noqa: E402
 from evals.judge import JUDGE_PROMPT_VERSION, build_judge_input  # noqa: E402
 from evals.metrics import match_level  # noqa: E402
 
@@ -38,11 +39,27 @@ def output_path(prompt_version: str = JUDGE_PROMPT_VERSION) -> Path:
     return RESULTS_DIR / f"judge_sensitivity_v{prompt_version}.json"
 
 
+TRANSCRIPT_OPS = {"insert_transcript_lines"}
+
+
+def variant_case(case, changes: list[dict]):
+    """The case with any transcript changes applied. Most variants leave the transcript alone."""
+    lines = list(case.transcript_lines)
+    for change in changes:
+        if change["op"] == "insert_transcript_lines":
+            # before_line counts from 1, as the judge sees the lines
+            index = change["before_line"] - 1
+            lines[index:index] = change["lines"]
+    return case.model_copy(update={"transcript_lines": lines})
+
+
 def apply_changes(baseline: dict, changes: list[dict]) -> dict:
     """The baseline outputs with one variant's changes applied, leaving the baseline untouched."""
     agents = copy.deepcopy(baseline)
     for change in changes:
         op = change["op"]
+        if op in TRANSCRIPT_OPS:
+            continue
         if op == "set":
             agents[change["agent"]][change["index"]][change["field"]] = change["value"]
         elif op == "remove":
@@ -72,6 +89,9 @@ def as_run_output(agents: dict) -> dict:
 def fault_caught(expect: dict, judgement: dict) -> tuple[bool, str]:
     """Whether a judgement caught the planted fault, and the evidence either way."""
     kind = expect["type"]
+    if kind == "no_missing_items":
+        missing = judgement["missing_items"]
+        return not missing, f"missing items reported: {missing or 'none'}"
     if kind == "item_not_supported":
         verdict = judgement["item_supported"].get(expect["item_id"])
         reason = judgement["item_reasons"].get(expect["item_id"], "")
@@ -97,13 +117,25 @@ def supported_share(judgement: dict) -> float | None:
 
 def sensitivity_note(variants: list[dict], judges: tuple[str, ...]) -> str:
     """A note built from the results: how often a caught fault left its related 1 to 5 score unchanged."""
-    caught = [v["judges"][model] for v in variants for model in judges if v["judges"][model]["caught"]]
+    caught = [v["judges"][model] for v in variants if v["kind"] == "fault"
+              for model in judges if v["judges"][model]["caught"]]
     unchanged = sum(outcome["expected_score_drop"] == 0 for outcome in caught)
     return (
         f"Across the judges, {len(caught)} faults were caught, and in {unchanged} of them the related 1 to 5 "
         "score did not change. The per-item verdicts and lists responded to the planted faults more reliably "
         "than the scores, so the share of items marked supported is reported next to each faithfulness score."
     )
+
+
+def consensus_outcome(expect: dict, judgements: dict[str, dict], by_judge: dict[str, dict]) -> dict:
+    """The result when the judges are combined. Missing items count only when every judge
+    reports them; any other fault counts as caught only when every judge caught it."""
+    if expect["type"] in ("missing_item", "no_missing_items"):
+        agreed = consensus_missing({model: j["missing_items"] for model, j in judgements.items()})
+        caught, evidence = fault_caught(expect, {"missing_items": agreed})
+        return {"caught": caught, "evidence": evidence}
+    caught = all(outcome["caught"] for outcome in by_judge.values())
+    return {"caught": caught, "evidence": "caught by every judge" if caught else "not caught by every judge"}
 
 
 def score_drops(baseline: dict, variant: dict) -> dict:
@@ -118,26 +150,42 @@ def run_check(judge_fn, judges: tuple[str, ...], fixture: dict, case) -> dict:
 
     variants = []
     for variant in fixture["variants"]:
-        judge_input = build_judge_input(case, as_run_output(apply_changes(fixture["baseline"], variant["changes"])), [])
+        changed_case = variant_case(case, variant["changes"])
+        judge_input = build_judge_input(changed_case, as_run_output(apply_changes(fixture["baseline"], variant["changes"])), [])
         by_judge = {}
+        judgements = {}
         for model in judges:
             judgement = judge_fn(model, judge_input)
+            judgements[model] = judgement
             caught, evidence = fault_caught(variant["expect"], judgement)
             drops = score_drops(baselines[model], judgement)
             by_judge[model] = {
+                # For a fault, whether it was caught; for a false alarm check, whether nothing was flagged
                 "caught": caught,
                 "items_supported_share": supported_share(judgement),
                 "faithfulness": judgement["scores"]["faithfulness"],
                 "evidence": evidence,
-                "expected_score": variant["expect"]["score"],
-                "expected_score_drop": drops[variant["expect"]["score"]],
+                "expected_score": variant["expect"].get("score"),
+                "expected_score_drop": drops[variant["expect"]["score"]] if "score" in variant["expect"] else None,
                 "score_drops": drops,
             }
-        variants.append({"name": variant["name"], "fault": variant["fault"], "judges": by_judge})
+        kind = "false_alarm_check" if variant["expect"]["type"] == "no_missing_items" else "fault"
+        variants.append({"name": variant["name"], "kind": kind, "fault": variant["fault"], "judges": by_judge,
+                         "consensus": consensus_outcome(variant["expect"], judgements, by_judge)})
 
+    faults = [v for v in variants if v["kind"] == "fault"]
+    checks = [v for v in variants if v["kind"] == "false_alarm_check"]
+    baseline_consensus = consensus_missing({model: baselines[model]["missing_items"] for model in judges})
     return {
         "check": "judge sensitivity check",
         "judge_prompt_version": JUDGE_PROMPT_VERSION,
+        "consensus_rule": CONSENSUS_RULE,
+        "consensus": {
+            "faults_caught": f"{sum(v['consensus']['caught'] for v in faults)} of {len(faults)}",
+            "false_alarm_checks_passed": f"{sum(v['consensus']['caught'] for v in checks) + (not baseline_consensus)} "
+                                         f"of {len(checks) + 1}",
+            "baseline_missing_items": baseline_consensus,
+        },
         "case_id": fixture["case_id"],
         "baseline_items_supported_share": {model: supported_share(baselines[model]) for model in judges},
         "note": sensitivity_note(variants, judges),
@@ -145,8 +193,15 @@ def run_check(judge_fn, judges: tuple[str, ...], fixture: dict, case) -> dict:
         "baseline_all_items_supported": {
             model: all(value is True for value in baselines[model]["item_supported"].values()) for model in judges
         },
+        # The clean baseline should have no missing items for either judge
+        "baseline_missing_items": {model: baselines[model]["missing_items"] for model in judges},
         "faults_caught": {
-            model: f"{sum(v['judges'][model]['caught'] for v in variants)} of {len(variants)}" for model in judges
+            model: f"{sum(v['judges'][model]['caught'] for v in faults)} of {len(faults)}" for model in judges
+        },
+        "false_alarm_checks_passed": {
+            model: f"{sum(v['judges'][model]['caught'] for v in checks) + (not baselines[model]['missing_items'])} "
+                   f"of {len(checks) + 1}"
+            for model in judges
         },
         "variants": variants,
     }
@@ -166,9 +221,12 @@ def main() -> None:
     output.write_text(json.dumps(result, indent=2) + "\n")
     for variant in result["variants"]:
         for model, outcome in variant["judges"].items():
-            print(f"{'caught' if outcome['caught'] else 'MISSED':6} {variant['name']:26} {model:22} "
+            label = ("caught" if outcome["caught"] else "MISSED") if variant["kind"] == "fault" else (
+                "clean" if outcome["caught"] else "ALARM")
+            print(f"{label:6} {variant['name']:26} {model:22} "
                   f"{outcome['expected_score']} drop {outcome['expected_score_drop']}  |  {outcome['evidence'][:110]}")
-    print(json.dumps({key: result[key] for key in ("judge_prompt_version", "faults_caught", "note", "tokens")}, indent=2))
+    print(json.dumps({key: result[key] for key in ("judge_prompt_version", "faults_caught", "false_alarm_checks_passed",
+                                                   "baseline_missing_items", "consensus", "note", "tokens")}, indent=2))
 
 
 if __name__ == "__main__":

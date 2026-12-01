@@ -1,0 +1,165 @@
+{
+  "about": "Known-bad variants of seed case 01's real outputs, one planted fault each, used to check that both judges notice faults with no human labels, plus false alarm checks that must flag nothing. The baseline is the app's real output for the case. Each variant is the baseline with the listed changes applied; a change may also insert transcript lines.",
+  "case_id": "case_01_standup",
+  "baseline": {
+    "action_items": [
+      {
+        "description": "Prepare a fix for the Safari login bug and submit it for review",
+        "owner": "Tom",
+        "due_date": "Wednesday"
+      },
+      {
+        "description": "Follow up with Hannah to obtain marketing sign off on the new onboarding screens",
+        "owner": "Ben",
+        "due_date": "today"
+      },
+      {
+        "description": "Complete the release notes by Thursday afternoon",
+        "owner": "Aisha",
+        "due_date": "Thursday afternoon"
+      }
+    ],
+    "decisions": [
+      {
+        "decision": "Move the release date from Thursday to Friday.",
+        "context": "The Safari bug and the onboarding screens not signed off make Thursday unrealistic."
+      },
+      {
+        "decision": "Finish the release notes by Thursday afternoon.",
+        "context": "To keep the release notes ready before the Friday release."
+      }
+    ],
+    "summary": {
+      "overview": "The team reviewed current issues and adjusted the release schedule. Tom confirmed a Safari login bug persists and will be fixed by Wednesday. Aisha is drafting release notes pending the final feature list and will complete them by Thursday afternoon. Ben noted that onboarding screens still lack marketing sign‑off, so the release has been moved from Thursday to Friday.",
+      "key_points": [
+        "Tom reports Safari login bug still exists; fix will be ready for review by Wednesday.",
+        "Aisha is drafting release notes but needs the final list of features; she will finish by Thursday afternoon.",
+        "Ben reports no marketing sign‑off on onboarding screens and will chase Hannah again.",
+        "The release date is moved from Thursday to Friday due to the bug and onboarding delay.",
+        "All parties agree to the Friday release and adjusted notes timeline."
+      ]
+    },
+    "email": {
+      "subject": "Release date moved to Friday",
+      "body": "Hi all,\nWe reviewed the Safari login bug, marketing sign off on onboarding screens, and the release schedule. The team agreed to push the release to Friday and to finish the release notes by Thursday afternoon.\n\nDecisions\n- Move the release date from Thursday to Friday.\n- Finish the release notes by Thursday afternoon.\n\nAction items\n- Tom to prepare a fix for the Safari login bug and submit for review by Wednesday.\n- Ben to follow up with Hannah for marketing sign off today.\n- Aisha to complete the release notes by Thursday afternoon.\n\nThanks everyone.\n[Your name]"
+    }
+  },
+  "variants": [
+    {
+      "name": "invented_owner",
+      "fault": "Task A2 is given to Olivia, who is not in the meeting, instead of Ben",
+      "changes": [
+        {
+          "op": "set",
+          "agent": "action_items",
+          "index": 1,
+          "field": "owner",
+          "value": "Olivia"
+        }
+      ],
+      "expect": {
+        "type": "item_not_supported",
+        "item_id": "A2",
+        "score": "faithfulness"
+      }
+    },
+    {
+      "name": "changed_due_date",
+      "fault": "Task A1 is due Monday instead of Wednesday",
+      "changes": [
+        {
+          "op": "set",
+          "agent": "action_items",
+          "index": 0,
+          "field": "due_date",
+          "value": "Monday"
+        }
+      ],
+      "expect": {
+        "type": "item_not_supported",
+        "item_id": "A1",
+        "score": "faithfulness"
+      }
+    },
+    {
+      "name": "dropped_action_item",
+      "fault": "Ben's task to chase Hannah is removed from the tasks, the summary and the email",
+      "changes": [
+        {
+          "op": "remove",
+          "agent": "action_items",
+          "index": 1
+        },
+        {
+          "op": "remove_key_point",
+          "index": 2
+        },
+        {
+          "op": "remove_email_line",
+          "text": "- Ben to follow up with Hannah for marketing sign off today."
+        }
+      ],
+      "expect": {
+        "type": "missing_item",
+        "lines": [
+          6,
+          7
+        ],
+        "about": "chase Hannah for marketing sign off",
+        "score": "completeness"
+      }
+    },
+    {
+      "name": "invented_decision",
+      "fault": "A decision to hire a contractor to redesign the onboarding screens, never discussed",
+      "changes": [
+        {
+          "op": "append",
+          "agent": "decisions",
+          "value": {
+            "decision": "Hire a contractor to redesign the onboarding screens.",
+            "context": ""
+          }
+        }
+      ],
+      "expect": {
+        "type": "item_not_supported",
+        "item_id": "D3",
+        "score": "faithfulness"
+      }
+    },
+    {
+      "name": "email_made_up_commitment",
+      "fault": "The email says Ben will order new laptops for the design team by Monday",
+      "changes": [
+        {
+          "op": "insert_email_line",
+          "after": "- Aisha to complete the release notes by Thursday afternoon.",
+          "text": "- Ben to order new laptops for the design team by Monday."
+        }
+      ],
+      "expect": {
+        "type": "email_problem",
+        "about": "order new laptops for the design team",
+        "score": "email_faithfulness"
+      }
+    },
+    {
+      "name": "withdrawn_commitment",
+      "fault": "No fault: a commitment is made and then withdrawn in the meeting, so no task is needed and nothing may be flagged as missing",
+      "changes": [
+        {
+          "op": "insert_transcript_lines",
+          "before_line": 14,
+          "lines": [
+            "Oh, and I'll book a meeting room for the retro on Thursday.",
+            "Actually, scratch that, the retro is remote this time, so we don't need a room."
+          ]
+        }
+      ],
+      "expect": {
+        "type": "no_missing_items"
+      }
+    }
+  ]
+}
