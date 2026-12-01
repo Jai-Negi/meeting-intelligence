@@ -25,7 +25,7 @@ from evals.text import content_words as _content_words
 from evals.text import normalise, straighten_quotes
 from evals.text import numbers as _numbers
 
-VERIFIER_PROMPT_VERSION = "6"
+VERIFIER_PROMPT_VERSION = "7"
 
 # A case is only accepted when this many independent semantic passes all pass
 SEMANTIC_PASSES = 2
@@ -151,9 +151,17 @@ def _unplanned_commitment_lines(spec: Spec, lines: list[str]) -> list[int]:
         if not _COMMITMENT.search(cleaned):
             continue
         words = _content_words(cleaned)
+        with_previous = words | _content_words(lines[index - 1] if index else "")
         if len(words) < 2:
-            words = words | _content_words(lines[index - 1] if index else "")
-        if not any(len(words & item_words) >= 2 for item_words in planted):
+            words = with_previous
+        covered = any(
+            len(words & item_words) >= 2
+            # A reply that shares a word with a planted task, and with the question
+            # before it shares two, is answering that task
+            or (words & item_words and len(with_previous & item_words) >= 2)
+            for item_words in planted
+        )
+        if not covered:
             flagged.append(index + 1)
     return flagged
 

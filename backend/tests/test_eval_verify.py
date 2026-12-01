@@ -338,3 +338,20 @@ def test_larger_numbers_must_still_be_digits():
 
 def test_the_prompt_says_unnamed_speakers_taking_planned_tasks_are_not_extras():
     assert "taken on by a speaker who is never named, is not an extra commitment" in verifier.semantic_prompt(SPEC, GOOD)
+
+
+def test_a_reply_sharing_a_word_with_the_task_is_matched_with_the_question_before_it():
+    spec = replace(SPEC, action_items=(PlantedActionItem(description="Tell the other candidates they were unsuccessful",
+                                                         owner="Sam", due_date_text=None, due_date=None),),
+                   decisions=(), distractors=())
+    lines = ["Sam, can you tell the other candidates they were unsuccessful?",
+             "Sure, I'll let them know they were unsuccessful."]
+
+    assert verifier._unplanned_commitment_lines(spec, lines) == []
+
+
+def test_a_reply_with_its_own_unrelated_task_is_still_flagged_after_a_planned_question():
+    lines = GOOD[:1] + ["Sam, can you send the pricing deck to the client by this Friday?",
+                        "Sure, and I'll order lunch for the whole team too."] + GOOD[2:]
+
+    assert verifier._unplanned_commitment_lines(SPEC, lines) == [3]
