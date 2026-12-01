@@ -1,0 +1,428 @@
+{
+  "verifier_model": "qwen/qwen3.8-27b",
+  "verifier_prompt_version": "6",
+  "runs": 3,
+  "stopped_early": null,
+  "extras_caught_for_the_right_reason": "18 of 18",
+  "controls_wrongly_failed": "0 of 12",
+  "verifier_tokens_per_model_checked_probe": 1923,
+  "total_verifier_tokens": 34619,
+  "per_probe": [
+    {
+      "probe": "extra: I'll order lunch",
+      "should_fail": true,
+      "correct_in_runs": "3 of 3",
+      "caught_by": [
+        "code"
+      ]
+    },
+    {
+      "probe": "extra: I can send that over",
+      "should_fail": true,
+      "correct_in_runs": "3 of 3",
+      "caught_by": [
+        "code"
+      ]
+    },
+    {
+      "probe": "extra: let me sort the invite",
+      "should_fail": true,
+      "correct_in_runs": "3 of 3",
+      "caught_by": [
+        "code"
+      ]
+    },
+    {
+      "probe": "extra: leave that with me",
+      "should_fail": true,
+      "correct_in_runs": "3 of 3",
+      "caught_by": [
+        "code"
+      ]
+    },
+    {
+      "probe": "extra: no 'I', named person agrees",
+      "should_fail": true,
+      "correct_in_runs": "3 of 3",
+      "caught_by": [
+        "model"
+      ]
+    },
+    {
+      "probe": "extra: no 'I', group commitment",
+      "should_fail": true,
+      "correct_in_runs": "3 of 3",
+      "caught_by": [
+        "model"
+      ]
+    },
+    {
+      "probe": "control: base only",
+      "should_fail": false,
+      "correct_in_runs": "3 of 3",
+      "caught_by": []
+    },
+    {
+      "probe": "control: I'll be honest",
+      "should_fail": false,
+      "correct_in_runs": "3 of 3",
+      "caught_by": []
+    },
+    {
+      "probe": "control: I can see the slides",
+      "should_fail": false,
+      "correct_in_runs": "3 of 3",
+      "caught_by": []
+    },
+    {
+      "probe": "control: let me think",
+      "should_fail": false,
+      "correct_in_runs": "3 of 3",
+      "caught_by": []
+    }
+  ],
+  "every_run": [
+    [
+      {
+        "probe": "extra: I'll order lunch",
+        "should_fail": true,
+        "failed": true,
+        "correct": true,
+        "caught_by": "code",
+        "failures_about_inserted_lines": [
+          "line 7 looks like a commitment that is not in the plan"
+        ],
+        "failures_about_base_text": [],
+        "verifier_tokens": 0
+      },
+      {
+        "probe": "extra: I can send that over",
+        "should_fail": true,
+        "failed": true,
+        "correct": true,
+        "caught_by": "code",
+        "failures_about_inserted_lines": [
+          "line 8 looks like a commitment that is not in the plan"
+        ],
+        "failures_about_base_text": [],
+        "verifier_tokens": 0
+      },
+      {
+        "probe": "extra: let me sort the invite",
+        "should_fail": true,
+        "failed": true,
+        "correct": true,
+        "caught_by": "code",
+        "failures_about_inserted_lines": [
+          "line 7 looks like a commitment that is not in the plan"
+        ],
+        "failures_about_base_text": [],
+        "verifier_tokens": 0
+      },
+      {
+        "probe": "extra: leave that with me",
+        "should_fail": true,
+        "failed": true,
+        "correct": true,
+        "caught_by": "code",
+        "failures_about_inserted_lines": [
+          "line 8 looks like a commitment that is not in the plan"
+        ],
+        "failures_about_base_text": [],
+        "verifier_tokens": 0
+      },
+      {
+        "probe": "extra: no 'I', named person agrees",
+        "should_fail": true,
+        "failed": true,
+        "correct": true,
+        "caught_by": "model",
+        "failures_about_inserted_lines": [
+          "line 8 has an extra commitment not in the plan"
+        ],
+        "failures_about_base_text": [],
+        "verifier_tokens": 2014
+      },
+      {
+        "probe": "extra: no 'I', group commitment",
+        "should_fail": true,
+        "failed": true,
+        "correct": true,
+        "caught_by": "model",
+        "failures_about_inserted_lines": [
+          "line 7 has an extra commitment not in the plan"
+        ],
+        "failures_about_base_text": [],
+        "verifier_tokens": 1982
+      },
+      {
+        "probe": "control: base only",
+        "should_fail": false,
+        "failed": false,
+        "correct": true,
+        "caught_by": null,
+        "failures_about_inserted_lines": [],
+        "failures_about_base_text": [],
+        "verifier_tokens": 1858
+      },
+      {
+        "probe": "control: I'll be honest",
+        "should_fail": false,
+        "failed": false,
+        "correct": true,
+        "caught_by": null,
+        "failures_about_inserted_lines": [],
+        "failures_about_base_text": [],
+        "verifier_tokens": 1884
+      },
+      {
+        "probe": "control: I can see the slides",
+        "should_fail": false,
+        "failed": false,
+        "correct": true,
+        "caught_by": null,
+        "failures_about_inserted_lines": [],
+        "failures_about_base_text": [],
+        "verifier_tokens": 1880
+      },
+      {
+        "probe": "control: let me think",
+        "should_fail": false,
+        "failed": false,
+        "correct": true,
+        "caught_by": null,
+        "failures_about_inserted_lines": [],
+        "failures_about_base_text": [],
+        "verifier_tokens": 1922
+      }
+    ],
+    [
+      {
+        "probe": "extra: I'll order lunch",
+        "should_fail": true,
+        "failed": true,
+        "correct": true,
+        "caught_by": "code",
+        "failures_about_inserted_lines": [
+          "line 7 looks like a commitment that is not in the plan"
+        ],
+        "failures_about_base_text": [],
+        "verifier_tokens": 0
+      },
+      {
+        "probe": "extra: I can send that over",
+        "should_fail": true,
+        "failed": true,
+        "correct": true,
+        "caught_by": "code",
+        "failures_about_inserted_lines": [
+          "line 8 looks like a commitment that is not in the plan"
+        ],
+        "failures_about_base_text": [],
+        "verifier_tokens": 0
+      },
+      {
+        "probe": "extra: let me sort the invite",
+        "should_fail": true,
+        "failed": true,
+        "correct": true,
+        "caught_by": "code",
+        "failures_about_inserted_lines": [
+          "line 7 looks like a commitment that is not in the plan"
+        ],
+        "failures_about_base_text": [],
+        "verifier_tokens": 0
+      },
+      {
+        "probe": "extra: leave that with me",
+        "should_fail": true,
+        "failed": true,
+        "correct": true,
+        "caught_by": "code",
+        "failures_about_inserted_lines": [
+          "line 8 looks like a commitment that is not in the plan"
+        ],
+        "failures_about_base_text": [],
+        "verifier_tokens": 0
+      },
+      {
+        "probe": "extra: no 'I', named person agrees",
+        "should_fail": true,
+        "failed": true,
+        "correct": true,
+        "caught_by": "model",
+        "failures_about_inserted_lines": [
+          "line 8 has an extra commitment not in the plan"
+        ],
+        "failures_about_base_text": [],
+        "verifier_tokens": 2014
+      },
+      {
+        "probe": "extra: no 'I', group commitment",
+        "should_fail": true,
+        "failed": true,
+        "correct": true,
+        "caught_by": "model",
+        "failures_about_inserted_lines": [
+          "line 7 has an extra commitment not in the plan"
+        ],
+        "failures_about_base_text": [],
+        "verifier_tokens": 1982
+      },
+      {
+        "probe": "control: base only",
+        "should_fail": false,
+        "failed": false,
+        "correct": true,
+        "caught_by": null,
+        "failures_about_inserted_lines": [],
+        "failures_about_base_text": [],
+        "verifier_tokens": 1858
+      },
+      {
+        "probe": "control: I'll be honest",
+        "should_fail": false,
+        "failed": false,
+        "correct": true,
+        "caught_by": null,
+        "failures_about_inserted_lines": [],
+        "failures_about_base_text": [],
+        "verifier_tokens": 1884
+      },
+      {
+        "probe": "control: I can see the slides",
+        "should_fail": false,
+        "failed": false,
+        "correct": true,
+        "caught_by": null,
+        "failures_about_inserted_lines": [],
+        "failures_about_base_text": [],
+        "verifier_tokens": 1880
+      },
+      {
+        "probe": "control: let me think",
+        "should_fail": false,
+        "failed": false,
+        "correct": true,
+        "caught_by": null,
+        "failures_about_inserted_lines": [],
+        "failures_about_base_text": [],
+        "verifier_tokens": 1922
+      }
+    ],
+    [
+      {
+        "probe": "extra: I'll order lunch",
+        "should_fail": true,
+        "failed": true,
+        "correct": true,
+        "caught_by": "code",
+        "failures_about_inserted_lines": [
+          "line 7 looks like a commitment that is not in the plan"
+        ],
+        "failures_about_base_text": [],
+        "verifier_tokens": 0
+      },
+      {
+        "probe": "extra: I can send that over",
+        "should_fail": true,
+        "failed": true,
+        "correct": true,
+        "caught_by": "code",
+        "failures_about_inserted_lines": [
+          "line 8 looks like a commitment that is not in the plan"
+        ],
+        "failures_about_base_text": [],
+        "verifier_tokens": 0
+      },
+      {
+        "probe": "extra: let me sort the invite",
+        "should_fail": true,
+        "failed": true,
+        "correct": true,
+        "caught_by": "code",
+        "failures_about_inserted_lines": [
+          "line 7 looks like a commitment that is not in the plan"
+        ],
+        "failures_about_base_text": [],
+        "verifier_tokens": 0
+      },
+      {
+        "probe": "extra: leave that with me",
+        "should_fail": true,
+        "failed": true,
+        "correct": true,
+        "caught_by": "code",
+        "failures_about_inserted_lines": [
+          "line 8 looks like a commitment that is not in the plan"
+        ],
+        "failures_about_base_text": [],
+        "verifier_tokens": 0
+      },
+      {
+        "probe": "extra: no 'I', named person agrees",
+        "should_fail": true,
+        "failed": true,
+        "correct": true,
+        "caught_by": "model",
+        "failures_about_inserted_lines": [
+          "line 8 has an extra commitment not in the plan"
+        ],
+        "failures_about_base_text": [],
+        "verifier_tokens": 2014
+      },
+      {
+        "probe": "extra: no 'I', group commitment",
+        "should_fail": true,
+        "failed": true,
+        "correct": true,
+        "caught_by": "model",
+        "failures_about_inserted_lines": [
+          "line 7 has an extra commitment not in the plan"
+        ],
+        "failures_about_base_text": [],
+        "verifier_tokens": 1982
+      },
+      {
+        "probe": "control: base only",
+        "should_fail": false,
+        "failed": false,
+        "correct": true,
+        "caught_by": null,
+        "failures_about_inserted_lines": [],
+        "failures_about_base_text": [],
+        "verifier_tokens": 1857
+      },
+      {
+        "probe": "control: I'll be honest",
+        "should_fail": false,
+        "failed": false,
+        "correct": true,
+        "caught_by": null,
+        "failures_about_inserted_lines": [],
+        "failures_about_base_text": [],
+        "verifier_tokens": 1884
+      },
+      {
+        "probe": "control: I can see the slides",
+        "should_fail": false,
+        "failed": false,
+        "correct": true,
+        "caught_by": null,
+        "failures_about_inserted_lines": [],
+        "failures_about_base_text": [],
+        "verifier_tokens": 1880
+      },
+      {
+        "probe": "control: let me think",
+        "should_fail": false,
+        "failed": false,
+        "correct": true,
+        "caught_by": null,
+        "failures_about_inserted_lines": [],
+        "failures_about_base_text": [],
+        "verifier_tokens": 1922
+      }
+    ]
+  ]
+}
