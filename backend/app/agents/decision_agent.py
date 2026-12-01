@@ -3,6 +3,9 @@ from dataclasses import dataclass
 from typing import Any
 
 from app.agents.base_agent import BaseAgent
+from app.config import get_settings
+from app.guardrails.prompting import system_prompt, transcript_block
+from app.guardrails.schemas import DECISIONS_SCHEMA, DecisionOut, unwrap_list, validate_items
 from app.tools.json_reply import JSONReplyError, parse_json_reply
 from app.tools.llm_tool import generate_completion
 
@@ -19,6 +22,13 @@ SYSTEM_PROMPT = (
     "if that is clear from the transcript). "
     "If no clear decisions were made, respond with an empty array: []"
 )
+
+# Used when GUARDRAIL_STRUCTURED_OUTPUT is on: the reply is a JSON object whose one key, "decisions",
+# holds the array, because Groq's strict schema mode needs an object at the top.
+STRUCTURED_SYSTEM_PROMPT = SYSTEM_PROMPT.replace(
+    "Respond with only a JSON array, no other text. ",
+    'Respond with only a JSON object with one key, "decisions", holding an array. ',
+).replace("respond with an empty array: []", 'respond with {"decisions": []}')
 
 
 @dataclass
@@ -45,9 +55,19 @@ class DecisionAgent(BaseAgent):
     retry_backoff_seconds = 3.0
 
     async def run(self, transcript_text: str, **kwargs: Any) -> list[DecisionData]:
-        prompt = f"Transcript:\n\n{transcript_text}\n\nExtract the decisions as a JSON array."
+        structured = get_settings().guardrail_structured_output
+        instruction = "Extract the decisions as a JSON array."
+        if structured:
+            instruction = instruction.replace("JSON array", "JSON object")
+        # With every guardrail off this is exactly the prompt used before the guardrails
+        prompt = f"{transcript_block(transcript_text)}\n\n{instruction}"
 
-        raw_response = await generate_completion(prompt=prompt, system=SYSTEM_PROMPT)
+        raw_response = await generate_completion(
+            prompt=prompt,
+            system=system_prompt(STRUCTURED_SYSTEM_PROMPT if structured else SYSTEM_PROMPT),
+            response_schema=DECISIONS_SCHEMA if structured else None,
+            schema_name="decisions",
+        )
 
         return self._parse_response(raw_response)
 
@@ -62,13 +82,20 @@ class DecisionAgent(BaseAgent):
             )
             raise DecisionAgentError(f"could not parse LLM response as JSON: {exc}") from exc
 
+        if get_settings().guardrail_structured_output:
+            return self._validated(unwrap_list(parsed, "decisions"))
+
         if not isinstance(parsed, list):
             raise DecisionAgentError("expected a JSON array of decisions")
 
         decisions = []
         for entry in parsed:
             if not isinstance(entry, dict) or "decision" not in entry:
-                logger.warning("skipping malformed decision entry", extra={"entry": str(entry)[:200]})
+                logger.warning(
+                    "skipping malformed decision entry",
+                    # The type and keys only: the entry is model text that can contain transcript content
+                    extra={"entry_type": type(entry).__name__, "keys": sorted(entry) if isinstance(entry, dict) else None},
+                )
                 continue
 
             decisions.append(
@@ -79,3 +106,12 @@ class DecisionAgent(BaseAgent):
             )
 
         return decisions
+
+    def _validated(self, parsed) -> list[DecisionData]:
+        """Validates each entry with Pydantic. Entries that fail are dropped and counted, never stored."""
+        if not isinstance(parsed, list):
+            raise DecisionAgentError("expected a JSON object holding an array of decisions")
+        entries, dropped = validate_items(parsed, DecisionOut)
+        if dropped:
+            logger.warning("dropped entries that failed validation", extra={"agent": self.name, "dropped": dropped})
+        return [DecisionData(decision=entry.decision, context=entry.context) for entry in entries]
