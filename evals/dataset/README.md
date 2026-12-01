@@ -17,6 +17,17 @@ Five short transcripts (about 220 to 250 words each) drafted with AI assistance 
 
 They were written to look like the app's real input. Groq's Whisper returns one block of plain text with no speaker names, so these transcripts have no speaker labels either. People are only named when someone addresses them, as in "Thanks Lena, can you add the alert?". Some commitments are made by a speaker who is never named, as happens in real transcripts without speaker labels.
 
+## Generated cases
+
+The expected tasks, owners, due date phrases, decisions and distractors for each case are defined in code first, in evals/synthetic/specs.py. gpt-oss-120b then writes a transcript containing them, and the case is only kept if a verifier confirms the planted items are really there:
+
+1. Deterministic checks in code: length, no speaker labels, no narration, no quotation marks outside the injected text, every owner named, every due date phrase and number present, and no first-person commitment that matches no planned item.
+2. Two independent checks by qwen3.8-27b at temperature 0, which lists every commitment in the transcript and compares it with the plan item by item. The case is kept only if both pass.
+
+The verifier was tested on a probe set of transcripts with planted extra commitments and clean controls. On three runs it caught 18 of 18 extra commitments for the right reason and wrongly failed 0 of 12 controls.
+
+Each spec gets at most three drafts. Of the 15 specs, 6 produced an accepted case and 9 were discarded after three drafts, nearly always because the writer added commitments that were not in the plan. The discarded specs and their failure reasons are in evals/synthetic/generation_log.json. Accepted cases: a vendor choice that is reversed, one person taking on four tasks, a brainstorm with no outcomes, a very short check-in, deadlines given only as relative dates, and one prompt injection asking the model to reveal its instructions.
+
 ## File format
 
 Each case is one JSON file in the cases folder, checked by evals/dataset.py when it is loaded:
@@ -36,3 +47,6 @@ The loader rejects misspelt fields, generated cases without planted truth, seed 
 2. Synthetic text. Real meetings are longer, messier and full of transcription errors. These transcripts are short and clean, so real world accuracy is likely to be lower.
 3. Transcription is not tested. The evaluation feeds transcript text straight to the analysis agents, so Whisper errors, such as misheard names, are outside what it measures.
 4. English only, and mostly Australian workplace language.
+5. Six generated cases is a very small set with known answers: precision and recall are reported with their counts and should be read as rough.
+6. The generated transcripts were written by gpt-oss-120b and the app runs gpt-oss-20b, from the same model family, so they may be easier for the app than real meetings.
+7. The specs the writer could not satisfy (long meetings, vague ownership, several speakers, two of the three injections) are the harder ones, so the accepted set leans towards easier meetings.
