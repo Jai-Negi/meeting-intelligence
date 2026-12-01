@@ -2,6 +2,11 @@ import logging
 from dataclasses import dataclass
 
 from app.agents.base_agent import AgentError, BaseAgent
+from pydantic import ValidationError
+
+from app.config import get_settings
+from app.guardrails.prompting import system_prompt, transcript_block
+from app.guardrails.schemas import EMAIL_SCHEMA, EmailOut
 from app.tools.json_reply import JSONReplyError, parse_json_reply
 from app.tools.llm_tool import generate_completion
 
@@ -72,13 +77,20 @@ class EmailAgent(BaseAgent):
         if not transcript_text or not transcript_text.strip():
             raise EmailAgentError("there is no transcript text to write an email from")
 
+        structured = get_settings().guardrail_structured_output
+        # With every guardrail off this is exactly the prompt used before the guardrails
         prompt = (
-            f"Transcript:\n{transcript_text}\n\n"
+            f"{transcript_block(transcript_text, separator=chr(10))}\n\n"
             f"Action items:\n{_format_action_items(action_items or [])}\n\n"
             f"Decisions:\n{_format_decisions(decisions or [])}"
         )
 
-        raw = await generate_completion(prompt=prompt, system=SYSTEM_PROMPT)
+        raw = await generate_completion(
+            prompt=prompt,
+            system=system_prompt(SYSTEM_PROMPT),
+            response_schema=EMAIL_SCHEMA if structured else None,
+            schema_name="email",
+        )
         return self._parse_response(raw)
 
     def _parse_response(self, raw: str) -> EmailDraft:
@@ -86,6 +98,14 @@ class EmailAgent(BaseAgent):
             parsed = parse_json_reply(raw)
         except JSONReplyError as exc:
             raise EmailAgentError(f"the model did not return valid JSON: {exc}") from exc
+
+        if get_settings().guardrail_structured_output:
+            try:
+                email = EmailOut.model_validate(parsed)
+            except ValidationError as exc:
+                # The error count only: the messages quote the invalid values
+                raise EmailAgentError(f"the email failed validation ({exc.error_count()} problems)") from None
+            return EmailDraft(subject=email.subject, body=email.body)
 
         if not isinstance(parsed, dict):
             raise EmailAgentError("the model returned JSON that was not an object")
