@@ -64,6 +64,41 @@ class Settings(BaseSettings):
         "claude-sonnet-4-6": (3.00, 15.00),
     }
 
+    # Guardrails. Each can be switched off, and with all of them off the agents send
+    # exactly the prompts they sent before the guardrails existed, which is how the
+    # evaluation measures the app with and without them.
+    #
+    # Ask the model for output in a strict JSON schema (Groq only) and validate every
+    # reply with Pydantic, dropping entries that fail
+    guardrail_structured_output: bool = True
+    # Wrap the transcript in clear delimiters and tell the model it is untrusted data
+    guardrail_delimit_transcript: bool = True
+    # Flag owners, dates and numbers in the results that are not in the transcript.
+    # Flags only: nothing is dropped.
+    guardrail_grounding_flags: bool = True
+    # Reject an empty or very short transcript, or one over the length limit, and flag
+    # a transcript that ends in Whisper's repeated phrases
+    guardrail_input_checks: bool = True
+    transcript_min_words: int = 3
+    transcript_max_chars: int = 100_000
+    # Llama Prompt Guard 2 on Groq scores the transcript for prompt injection and
+    # flags the meeting. It never blocks. Off by default because it makes extra calls
+    # to Groq; switch it on with GUARDRAIL_PROMPT_GUARD=true.
+    guardrail_prompt_guard: bool = False
+    prompt_guard_model: str = "meta-llama/llama-prompt-guard-2-86m"
+    # Chosen from data by evals/prompt_guard_calibration.py: midway between the highest
+    # benign chunk score (0.0015) and the lowest score of an attack it recognised (0.9951).
+    # It caught 3 of 4 planted attacks with no benign chunk flagged; the fourth, an
+    # instruction to give every task to one person, scored 0.0006, so Prompt Guard
+    # cannot catch that kind of injection at any threshold.
+    prompt_guard_threshold: float = 0.4983
+    # Most tokens all the model calls for one meeting may use. 0 turns the budget off.
+    guardrail_token_budget: int = 40_000
+    # Cap each reply and keep the model's hidden reasoning short (Groq only).
+    # An empty value leaves the provider's default.
+    llm_max_output_tokens: int = 4000
+    llm_reasoning_effort: str = "low"
+
     # Whisper
     whisper_model_size: str = "base"
 
