@@ -1,7 +1,7 @@
 import uuid
 from datetime import datetime, timezone
 
-from sqlalchemy import JSON, DateTime, Float, ForeignKey, String, Text
+from sqlalchemy import JSON, DateTime, Float, ForeignKey, Integer, String, Text
 from sqlalchemy.orm import DeclarativeBase, Mapped, mapped_column, relationship
 
 
@@ -51,6 +51,9 @@ class Meeting(Base):
     )
     summary: Mapped["Summary | None"] = relationship(
         back_populates="meeting", uselist=False, cascade="all, delete-orphan"
+    )
+    flags: Mapped[list["ResultFlag"]] = relationship(
+        back_populates="meeting", cascade="all, delete-orphan"
     )
 
 
@@ -163,3 +166,27 @@ class Summary(Base):
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=_utcnow)
 
     meeting: Mapped["Meeting"] = relationship(back_populates="summary")
+
+
+class ResultFlag(Base):
+    """
+    Something a guardrail noticed about a meeting's results, such as an owner the
+    transcript never names. Flags are shown to the user and never remove a result.
+    A new table, so create_all adds it to an existing database without touching
+    the tables that are already there.
+    """
+
+    __tablename__ = "result_flags"
+
+    id: Mapped[str] = mapped_column(String, primary_key=True, default=_new_uuid)
+    meeting_id: Mapped[str] = mapped_column(ForeignKey("meetings.id"), nullable=False)
+    # "meeting", "action_item", "decision" or "summary"
+    kind: Mapped[str] = mapped_column(String, nullable=False)
+    # Position of the item in its list, or None for the whole meeting or the summary
+    item_index: Mapped[int | None] = mapped_column(Integer, nullable=True)
+    code: Mapped[str] = mapped_column(String, nullable=False)
+    detail: Mapped[str] = mapped_column(Text, nullable=False)
+
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=_utcnow)
+
+    meeting: Mapped["Meeting"] = relationship(back_populates="flags")
