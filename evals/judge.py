@@ -34,7 +34,10 @@ from deepeval.test_case import LLMTestCase  # noqa: E402
 from evals.dataset import Case  # noqa: E402
 from evals.groq_client import GroqJSONClient, JSONReply  # noqa: E402
 
-JUDGE_PROMPT_VERSION = "3"
+# Version 5 added a worked withdrawal example. It made qwen no better and stopped
+# gpt-oss-120b finding a dropped task, so version 4 is used, with missing items
+# counted only when both judges report them (see evals/run_judges.py).
+JUDGE_PROMPT_VERSION = "4"
 SCORE_NAMES = ("a_faithfulness", "b_completeness", "c_summary_quality", "d_email_faithfulness")
 
 _SCORE = {"type": "integer", "enum": [1, 2, 3, 4, 5]}
@@ -65,10 +68,13 @@ def build_judge_schema(judge_input: dict) -> dict:
     question_ids = sorted(judge_input["questions"])
     # Listing every commitment in the transcript first, and saying which item covers it,
     # makes the judge look for what is missing instead of only checking what is there.
-    # covered_by can only be a real id or "none", so the judge cannot invent one.
+    # covered_by can only be a real id, "none" or "superseded", so the judge cannot
+    # invent one. "superseded" is for a commitment later changed or withdrawn in the
+    # meeting, which must not count as missing.
     properties = {
         "a_transcript_commitments": _list_of(
-            {"a_line": {"type": "integer"}, "b_what": _TEXT, "c_covered_by": {"type": "string", "enum": item_ids + ["none"]}}
+            {"a_line": {"type": "integer"}, "b_what": _TEXT,
+             "c_covered_by": {"type": "string", "enum": item_ids + ["none", "superseded"]}}
         ),
     }
     # Groq rejects an object with no properties, so a section with nothing to judge is left out
@@ -174,7 +180,9 @@ def judge_prompt(judge_input: dict) -> str:
         "Steps:\n"
         "1. Go through the transcript line by line and list every task someone agreed to do and every "
         "decision the group agreed, with its line number. For each, give the id of the task or decision "
-        "below that covers it, or none if no task or decision covers it. The summary and email do not count.\n"
+        "below that covers it, or none if no task or decision covers it. If a commitment is changed or "
+        "withdrawn later in the meeting, mark its earlier form as superseded and judge only its final form, "
+        "so a withdrawn commitment needs no task. The summary and email do not count.\n"
         "2. For every task (A ids) and every decision (D ids), give a reason, then say whether the transcript backs it as stated.\n"
         "3. Answer every question (U ids), reason first, true for yes and false for no.\n"
         "4. Quote any claim in the email that the transcript does not back.\n"

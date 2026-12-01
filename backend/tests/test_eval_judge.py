@@ -281,7 +281,7 @@ def test_the_judge_lists_commitments_first_and_can_only_point_at_real_ids():
 
     commitment = schema["properties"]["a_transcript_commitments"]["items"]["properties"]
     assert list(commitment) == ["a_line", "b_what", "c_covered_by"]
-    assert commitment["c_covered_by"]["enum"] == ["A1", "A2", "D1", "none"]
+    assert commitment["c_covered_by"]["enum"] == ["A1", "A2", "D1", "none", "superseded"]
 
 
 def test_missing_items_are_worked_out_in_code_from_the_commitments():
@@ -303,7 +303,7 @@ def test_with_no_items_the_judge_can_only_say_none():
 
     schema = judge.build_judge_schema(judge.build_judge_input(CASE, nothing, []))
 
-    assert schema["properties"]["a_transcript_commitments"]["items"]["properties"]["c_covered_by"]["enum"] == ["none"]
+    assert schema["properties"]["a_transcript_commitments"]["items"]["properties"]["c_covered_by"]["enum"] == ["none", "superseded"]
 
 
 def test_the_prompt_asks_for_the_line_by_line_list_first():
@@ -311,3 +311,25 @@ def test_the_prompt_asks_for_the_line_by_line_list_first():
 
     assert prompt.index("list every task someone agreed") < prompt.index("For every task (A ids)")
     assert "The summary and email do not count" in prompt
+
+
+def test_a_superseded_commitment_is_never_counted_as_missing():
+    judge_input = judge.build_judge_input(CASE, AGENTS, QUESTIONS)
+    data = _answer(a_transcript_commitments=[
+        {"a_line": 1, "b_what": "Sam sends the deck on Thursday", "c_covered_by": "superseded"},
+        {"a_line": 2, "b_what": "Sam sends the deck on Friday", "c_covered_by": "A1"},
+    ])
+
+    assert judge.parse_judgement(data, judge_input, "m").missing_items == []
+
+
+def test_the_prompt_explains_superseded_commitments():
+    prompt = judge.judge_prompt(judge.build_judge_input(CASE, AGENTS, QUESTIONS))
+
+    assert "mark its earlier form as superseded" in prompt
+    assert "a withdrawn commitment needs no task" in prompt
+
+
+def test_the_judge_uses_prompt_version_4():
+    assert judge.JUDGE_PROMPT_VERSION == "4"
+    assert "For example, after 'I'll book a room.'" not in judge.judge_prompt(judge.build_judge_input(CASE, AGENTS, QUESTIONS))
