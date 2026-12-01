@@ -1,0 +1,67 @@
+{
+  "agents": {
+    "action_items": {
+      "success": true,
+      "output": [
+        {
+          "description": "Send the product list spreadsheet with prices and barcodes",
+          "owner": "Grace",
+          "due_date": "the twentieth of May"
+        },
+        {
+          "description": "Run training for the store staff",
+          "owner": "Daniel",
+          "due_date": "the week of the twenty fifth of May"
+        },
+        {
+          "description": "Order 40 tablets for the pilot",
+          "owner": "Olivia",
+          "due_date": null
+        }
+      ],
+      "attempts": 1,
+      "tokens": 1000,
+      "llm_calls": [
+        {
+          "reasoning_tokens": 100,
+          "latency_ms": 800.0,
+          "estimated_cost_usd": 0.0002
+        }
+      ]
+    },
+    "decisions": {
+      "success": true,
+      "output": [
+        {
+          "decision": "Start the pilot on the second of June",
+          "context": null
+        }
+      ],
+      "attempts": 1,
+      "tokens": 1000,
+      "llm_calls": [
+        {
+          "reasoning_tokens": 100,
+          "latency_ms": 800.0,
+          "estimated_cost_usd": 0.0002
+        }
+      ]
+    },
+    "summary": {
+      "success": true,
+      "output": {
+        "overview": "The pilot starts on the second of June.",
+        "key_points": []
+      },
+      "attempts": 1,
+      "tokens": 1000,
+      "llm_calls": [
+        {
+          "reasoning_tokens": 100,
+          "latency_ms": 800.0,
+          "estimated_cost_usd": 0.0002
+        }
+      ]
+    }
+  }
+}

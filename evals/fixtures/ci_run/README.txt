@@ -1,0 +1,1 @@
+Hand-written agent outputs for two seed cases, used by CI to run the deterministic metrics without any model calls. case_03 has two deliberate faults: an owner the meeting never names, and a number it never says.
