@@ -27,8 +27,17 @@ jobs:
       - name: Install dependencies
         run: pip install -r requirements-dev.txt
 
+      # The tests include every evaluation unit test. They use fakes only: no model
+      # calls and no API keys in CI.
       - name: Run tests
         run: python -m pytest tests/ -v
+
+      # The deterministic evaluation metrics on committed, hand-written outputs
+      - name: Evaluation metrics on the committed fixture
+        working-directory: .
+        env:
+          DEEPEVAL_TELEMETRY_OPT_OUT: "YES"
+        run: python -m evals.metrics evals/fixtures/ci_run
 
   # Proves the slim hosted image works: only the base requirements, so no
   # Whisper and no torch, and the whole suite must still pass.
