@@ -24,6 +24,11 @@ class GroqClientError(Exception):
     pass
 
 
+class GroqLimitReached(GroqClientError):
+    """Groq asked us to wait far longer than a per-minute limit would, which means a daily
+    limit. Waiting would stall the run for hours, so the caller should stop cleanly instead."""
+
+
 @dataclass
 class JSONReply:
     data: Any
@@ -130,7 +135,11 @@ class GroqJSONClient:
                 if response.status_code == 200:
                     self._remember_token_budget(model, response)
                     return response
-                last_problem = f"HTTP {response.status_code}"
+                last_problem = f"HTTP {response.status_code}{_error_labels(response)}"
+                if response.status_code == 429:
+                    retry_after = parse_duration_seconds(response.headers.get("retry-after")) or 0.0
+                    if retry_after > self._max_wait * 2:
+                        raise GroqLimitReached(f"{model} limit reached, Groq asked to wait {round(retry_after)}s")
                 if response.status_code not in RETRYABLE_STATUSES:
                     # Only the status, never the body, which can echo the request
                     raise GroqClientError(f"{model} rejected the request: {last_problem}")
@@ -171,6 +180,19 @@ class GroqJSONClient:
             retry_after = parse_duration_seconds(response.headers.get("retry-after")) or 0.0
             backoff = max(backoff, retry_after + 0.5, self._rate_limit_min_wait)
         return min(backoff, self._max_wait)
+
+
+def _error_labels(response: httpx.Response) -> str:
+    """Groq's short error type and code, such as rate_limit_exceeded. Never the message,
+    which can quote the request."""
+    try:
+        error = response.json().get("error", {})
+    except (ValueError, AttributeError):
+        return ""
+    if not isinstance(error, dict):
+        return ""
+    labels = [str(error[key]) for key in ("type", "code") if error.get(key)]
+    return f" ({', '.join(labels)})" if labels else ""
 
 
 def parse_duration_seconds(value: str | None) -> float | None:

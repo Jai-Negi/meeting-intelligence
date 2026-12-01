@@ -86,7 +86,7 @@ def test_a_rate_limit_waits_at_least_the_minimum_then_succeeds():
 def test_a_long_retry_after_is_respected_up_to_the_cap():
     sleeps = []
     client, _ = _client(
-        [httpx.Response(429, headers={"retry-after": "25"}), httpx.Response(429, headers={"retry-after": "500"}), _reply()],
+        [httpx.Response(429, headers={"retry-after": "25"}), httpx.Response(429, headers={"retry-after": "100"}), _reply()],
         sleeps,
     )
 
@@ -213,3 +213,32 @@ def test_groq_durations_are_parsed(value, seconds):
     from evals.groq_client import parse_duration_seconds
 
     assert parse_duration_seconds(value) == (pytest.approx(seconds) if seconds is not None else None)
+
+
+def test_a_daily_limit_stops_at_once_instead_of_waiting():
+    from evals.groq_client import GroqLimitReached
+
+    sleeps = []
+    client, sent = _client([httpx.Response(429, headers={"retry-after": "2400"}), _reply()], sleeps)
+
+    with pytest.raises(GroqLimitReached, match="wait 2400s"):
+        _call(client)
+    assert sleeps == [] and len(sent) == 1
+
+
+def test_a_short_rate_limit_is_still_waited_out():
+    sleeps = []
+    client, _ = _client([httpx.Response(429, headers={"retry-after": "30"}), _reply()], sleeps)
+
+    assert _call(client).data == {"ok": True}
+    assert sleeps == [30.5]
+
+
+def test_a_final_failure_names_groqs_error_type_but_never_its_message():
+    body = {"error": {"type": "tokens", "code": "rate_limit_exceeded", "message": "quote of the user text"}}
+    client, _ = _client([httpx.Response(429, json=body)] * 2, max_attempts=2)
+
+    with pytest.raises(GroqClientError) as exc:
+        _call(client)
+    assert "(tokens, rate_limit_exceeded)" in str(exc.value)
+    assert "quote of the user text" not in str(exc.value)
