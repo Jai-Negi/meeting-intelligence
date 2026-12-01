@@ -16,7 +16,7 @@ from datetime import date
 from pathlib import Path
 
 from evals.dataset import Distractor, PlantedActionItem, PlantedDecision
-from evals.groq_client import GroqJSONClient, load_api_key
+from evals.groq_client import GroqClientError, GroqJSONClient, load_api_key
 from evals.synthetic.specs import Spec
 from evals.synthetic.verify import VERIFIER_PROMPT_VERSION, verify
 
@@ -101,18 +101,29 @@ def run_once(client: GroqJSONClient) -> list[dict]:
 def main() -> None:
     client = GroqJSONClient(api_key=load_api_key())
     runs = []
+    stopped = None
     for run in range(1, RUNS + 1):
         print(f"run {run}")
-        runs.append(run_once(client))
+        try:
+            runs.append(run_once(client))
+        except GroqClientError as exc:
+            # Only complete runs count, so a run cut short by a limit is left out and recorded
+            stopped = f"run {run} stopped: {exc}"
+            print(stopped)
+            break
 
     per_probe = []
+    if not runs:
+        OUTPUT.write_text(json.dumps({"verifier_prompt_version": VERIFIER_PROMPT_VERSION, "runs": 0,
+                                      "stopped_early": stopped}, indent=2) + "\n")
+        return
     for index, (name, _, should_fail) in enumerate(PROBES):
         outcomes = [run[index] for run in runs]
         per_probe.append(
             {
                 "probe": name,
                 "should_fail": should_fail,
-                "correct_in_runs": f"{sum(o['correct'] for o in outcomes)} of {RUNS}",
+                "correct_in_runs": f"{sum(o['correct'] for o in outcomes)} of {len(runs)}",
                 "caught_by": sorted({o["caught_by"] for o in outcomes if o["caught_by"]}),
             }
         )
@@ -123,7 +134,8 @@ def main() -> None:
     summary = {
         "verifier_model": VERIFIER_MODEL,
         "verifier_prompt_version": VERIFIER_PROMPT_VERSION,
-        "runs": RUNS,
+        "runs": len(runs),
+        "stopped_early": stopped,
         "extras_caught_for_the_right_reason": f"{sum(o['correct'] for o in extras)} of {len(extras)}",
         "controls_wrongly_failed": f"{sum(o['failed'] for o in controls)} of {len(controls)}",
         "verifier_tokens_per_model_checked_probe": round(
