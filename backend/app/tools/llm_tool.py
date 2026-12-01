@@ -1,6 +1,8 @@
 import json
 import logging
 import time
+from contextlib import contextmanager
+from contextvars import ContextVar
 from dataclasses import dataclass
 
 import httpx
@@ -54,7 +56,44 @@ def estimate_cost_usd(model: str, input_tokens: int | None, output_tokens: int |
     return (input_tokens * input_price + output_tokens * output_price) / 1_000_000
 
 
-async def generate_completion(prompt: str, system: str | None = None) -> str:
+# The token budget for the meeting being processed. It holds a shared dict, so the
+# agents running in parallel tasks (each with a copy of the context) add to one total.
+_meeting_budget: ContextVar[dict | None] = ContextVar("meeting_budget", default=None)
+
+
+class TokenBudgetExceeded(LLMPermanentError):
+    """The meeting has used its token budget, so no more model calls are made for it."""
+
+
+@contextmanager
+def token_budget(limit: int):
+    """Caps the tokens all model calls inside the block may use. A limit of 0 means no cap."""
+    if limit <= 0:
+        yield None
+        return
+    budget = {"limit": limit, "used": 0}
+    reset = _meeting_budget.set(budget)
+    try:
+        yield budget
+    finally:
+        _meeting_budget.reset(reset)
+
+
+def _check_budget() -> None:
+    budget = _meeting_budget.get()
+    if budget is not None and budget["used"] >= budget["limit"]:
+        raise TokenBudgetExceeded(f"the token budget for this meeting ({budget['limit']}) is used up")
+
+
+def _spend(reply: "LLMReply") -> None:
+    budget = _meeting_budget.get()
+    if budget is not None:
+        budget["used"] += (reply.input_tokens or 0) + (reply.output_tokens or 0)
+
+
+async def generate_completion(
+    prompt: str, system: str | None = None, response_schema: dict | None = None, schema_name: str = "reply"
+) -> str:
     """
     Sends a prompt to the configured LLM provider and returns the raw text
     response. This is the one place in the codebase that knows how to talk
@@ -75,7 +114,10 @@ async def generate_completion(prompt: str, system: str | None = None) -> str:
 
     for index, provider in enumerate(chain):
         try:
-            reply = await _traced_call(provider, prompt=prompt, system=system, fallback_index=index)
+            _check_budget()
+            reply = await _traced_call(provider, prompt=prompt, system=system, fallback_index=index,
+                                       response_schema=response_schema, schema_name=schema_name)
+            _spend(reply)
             return reply.text
         except LLMError as exc:
             errors.append(exc)
@@ -103,7 +145,10 @@ def _requested_model(provider: str) -> str:
     }.get(provider, "unknown")
 
 
-async def _traced_call(provider: str, prompt: str, system: str | None, fallback_index: int) -> LLMReply:
+async def _traced_call(
+    provider: str, prompt: str, system: str | None, fallback_index: int,
+    response_schema: dict | None = None, schema_name: str = "reply",
+) -> LLMReply:
     """Calls one provider inside a span that records model, tokens, latency and cost.
 
     Span and attribute names follow the OpenTelemetry GenAI semantic conventions
@@ -127,7 +172,8 @@ async def _traced_call(provider: str, prompt: str, system: str | None, fallback_
 
         started = time.perf_counter()
         try:
-            reply = await _call_provider(provider, prompt=prompt, system=system)
+            reply = await _call_provider(provider, prompt=prompt, system=system,
+                                         response_schema=response_schema, schema_name=schema_name)
         except LLMError as exc:
             latency_ms = round((time.perf_counter() - started) * 1000, 1)
             span.set_attribute("app.llm.latency_ms", latency_ms)
@@ -196,12 +242,16 @@ def _output_messages_json(text: str) -> str:
     return json.dumps([{"role": "assistant", "content": text}])
 
 
-async def _call_provider(provider: str, prompt: str, system: str | None) -> LLMReply:
+async def _call_provider(
+    provider: str, prompt: str, system: str | None, response_schema: dict | None = None, schema_name: str = "reply"
+) -> LLMReply:
     settings = get_settings()
 
     if provider == "groq":
         return await _call_groq(
-            prompt=prompt, system=system, api_key=settings.groq_api_key, model=settings.groq_llm_model
+            prompt=prompt, system=system, api_key=settings.groq_api_key, model=settings.groq_llm_model,
+            response_schema=response_schema if settings.guardrail_structured_output else None,
+            schema_name=schema_name,
         )
 
     if provider == "anthropic":
@@ -217,7 +267,26 @@ async def _call_provider(provider: str, prompt: str, system: str | None) -> LLMR
     raise LLMPermanentError(f"unknown llm provider: {provider}")
 
 
-async def _call_groq(prompt: str, system: str | None, api_key: str, model: str) -> LLMReply:
+def groq_request_body(messages: list[dict], model: str, response_schema: dict | None, schema_name: str) -> dict:
+    """The Groq request. With every guardrail off it is exactly the request sent before them."""
+    settings = get_settings()
+    body: dict = {"model": model, "messages": messages}
+    if response_schema is not None:
+        body["response_format"] = {
+            "type": "json_schema",
+            "json_schema": {"name": schema_name, "strict": True, "schema": response_schema},
+        }
+    if settings.llm_max_output_tokens > 0:
+        body["max_completion_tokens"] = settings.llm_max_output_tokens
+    if settings.llm_reasoning_effort:
+        body["reasoning_effort"] = settings.llm_reasoning_effort
+    return body
+
+
+async def _call_groq(
+    prompt: str, system: str | None, api_key: str, model: str,
+    response_schema: dict | None = None, schema_name: str = "reply",
+) -> LLMReply:
     if not api_key:
         raise LLMPermanentError("groq_api_key is not set")
 
@@ -231,7 +300,7 @@ async def _call_groq(prompt: str, system: str | None, api_key: str, model: str) 
             response = await client.post(
                 "https://api.groq.com/openai/v1/chat/completions",
                 headers={"Authorization": f"Bearer {api_key}"},
-                json={"model": model, "messages": messages},
+                json=groq_request_body(messages, model, response_schema, schema_name),
             )
             response.raise_for_status()
             data = response.json()
