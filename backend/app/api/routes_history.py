@@ -98,6 +98,7 @@ async def retry_meeting(
         *meeting.action_items,
         *meeting.timeline_events,
         *meeting.decisions,
+        *meeting.flags,
     ]
     for row in leftovers:
         if row is not None:
