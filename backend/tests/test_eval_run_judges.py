@@ -218,3 +218,37 @@ def test_the_share_of_items_marked_supported_sits_next_to_the_scores(tmp_path):
     assert generated[JUDGE_A]["items_supported_share"] == {"rate": 1.0, "count": 1, "total": 1}
     assert generated[JUDGE_B]["items_supported_share"] == {"rate": 0.0, "count": 0, "total": 1}
     assert "faithfulness" in generated[JUDGE_A]
+
+
+def _answer_with_missing(missing_lines, supported=True):
+    data = _answer(supported=supported)
+    # Distinct descriptions, so judges can only agree on an item through its line number
+    descriptions = {2: "Nadia books the venue", 3: "Marketing reviews the budget numbers"}
+    data["a_transcript_commitments"] = [{"a_line": n, "b_what": descriptions[n], "c_covered_by": "none"}
+                                        for n in missing_lines]
+    return data
+
+
+def test_the_headline_is_item_level_per_judge_with_a_combined_missing_count(tmp_path):
+    client = _FakeClient({JUDGE_A: _answer_with_missing([2, 3]), JUDGE_B: _answer_with_missing([3], supported=False)})
+
+    summary, _ = _run(tmp_path, client, [_generated()])
+
+    headline = summary["headline"]["generated"]
+    assert headline[JUDGE_A]["missing_items"] == 2
+    assert headline[JUDGE_B]["missing_items"] == 1
+    assert headline[JUDGE_B]["unsupported_items"] == 1
+    assert headline[JUDGE_A]["items_supported_share"]["rate"] == 1.0
+    assert headline["combined"]["missing_items"] == 1  # only line 3 is reported by both
+    assert summary["missing_by_case"]["case_93_gen"]["combined"] == [{"line": 3, "what": "Marketing reviews the budget numbers"}]
+    assert summary["headline"]["seed"]["combined"]["cases"] == 0
+
+
+def test_a_case_judged_by_only_one_judge_has_no_combined_missing_list(tmp_path):
+    client = _FakeClient({JUDGE_A: _answer_with_missing([2]), JUDGE_B: _answer()}, tokens={JUDGE_A: (900, 400), JUDGE_B: (100, 50)})
+    cases = [_generated("case_95_one"), _generated("case_96_two")]
+
+    summary, _ = _run(tmp_path, client, cases, max_tokens_per_judge=1000)
+
+    assert summary["missing_by_case"]["case_96_two"]["combined"] is None
+    assert summary["headline"]["generated"]["combined"]["cases"] == 1
