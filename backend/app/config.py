@@ -98,6 +98,9 @@ class Settings(BaseSettings):
     # An empty value leaves the provider's default.
     llm_max_output_tokens: int = 4000
     llm_reasoning_effort: str = "low"
+    # A low fixed sampling temperature (Groq only), so the same meeting gives more
+    # consistent results from run to run. Empty leaves the provider's default.
+    llm_temperature: str = "0.2"
 
     # Whisper
     whisper_model_size: str = "base"
