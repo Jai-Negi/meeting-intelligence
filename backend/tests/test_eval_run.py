@@ -23,7 +23,7 @@ def _case(case_id="case_01_example", transcript="Sam will send the deck by Frida
     )
 
 
-def _agent(data, success=True, tokens=(100, 50), calls_log=None):
+def _agent(data, success=True, tokens=(100, 50), calls_log=None, error="it broke"):
     """A fake agent that logs one LLM call the way llm_tool does, then returns its result."""
 
     class _Agent:
@@ -36,7 +36,7 @@ def _agent(data, success=True, tokens=(100, 50), calls_log=None):
                        "output_tokens": tokens[1], "reasoning_tokens": 20, "latency_ms": 12.5,
                        "estimated_cost_usd": 0.0001, "fallback_index": 0},
             )
-            return SimpleNamespace(success=success, data=data, error=None if success else "it broke", attempts=1)
+            return SimpleNamespace(success=success, data=data, error=None if success else error, attempts=1)
 
     return _Agent
 
@@ -372,3 +372,16 @@ def test_a_guarded_run_with_several_agents_shares_one_budget_and_keeps_email_out
 
     assert seen["action_items"] is seen["decisions"] and seen["action_items"]["limit"] == 5000
     assert seen["email"] is None
+
+
+def test_the_off_mode_leaves_temperature_unset():
+    assert run_eval.GUARDRAIL_MODES["off"]["LLM_TEMPERATURE"] == ""
+
+
+def test_a_groq_rate_limit_failure_stops_the_run_and_caches_nothing(collector, tmp_path):
+    error = "groq call failed: Client error '429 Too Many Requests'"
+    runner, _ = _runner({"summary": _agent(None, success=False, error=error)}, collector, tmp_path)
+
+    with pytest.raises(run_eval.BudgetReached, match="rate limit reached at"):
+        asyncio.run(runner.run_case(_case()))
+    assert not (tmp_path / "cache").exists()

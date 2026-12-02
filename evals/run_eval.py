@@ -71,7 +71,7 @@ GUARDRAIL_MODES = {
     "off": {
         "GUARDRAIL_STRUCTURED_OUTPUT": "false", "GUARDRAIL_DELIMIT_TRANSCRIPT": "false",
         "GUARDRAIL_GROUNDING_FLAGS": "false", "GUARDRAIL_INPUT_CHECKS": "false", "GUARDRAIL_PROMPT_GUARD": "false",
-        "GUARDRAIL_TOKEN_BUDGET": "0", "LLM_MAX_OUTPUT_TOKENS": "0", "LLM_REASONING_EFFORT": "",
+        "GUARDRAIL_TOKEN_BUDGET": "0", "LLM_MAX_OUTPUT_TOKENS": "0", "LLM_REASONING_EFFORT": "", "LLM_TEMPERATURE": "",
     },
     # The app's defaults, with Prompt Guard switched on as well
     "on": {"GUARDRAIL_PROMPT_GUARD": "true"},
@@ -89,7 +89,7 @@ def guardrail_snapshot() -> dict:
     settings = get_settings()
     names = ("guardrail_structured_output", "guardrail_delimit_transcript", "guardrail_grounding_flags",
              "guardrail_input_checks", "guardrail_prompt_guard", "prompt_guard_threshold", "guardrail_token_budget",
-             "llm_max_output_tokens", "llm_reasoning_effort")
+             "llm_max_output_tokens", "llm_reasoning_effort", "llm_temperature")
     return {name: getattr(settings, name) for name in names}
 
 
@@ -239,7 +239,11 @@ class Runner:
             "wall_ms": wall_ms,
             "waited_for_rate_limit_s": round(waited, 1),
         }
-        # Only successes are cached, so a failure (often a rate limit) is tried again next run
+        # A 429 the agent's own retries could not get past means a Groq limit is used up:
+        # stop the run cleanly rather than record a string of failures. The cache resumes it.
+        if not result.success and "429" in (result.error or ""):
+            raise BudgetReached(f"Groq rate limit reached at {case.id} {name}; run again once the limit frees")
+        # Only successes are cached, so a failure is tried again next run
         if result.success:
             self.cache_dir.mkdir(parents=True, exist_ok=True)
             cache_file.write_text(json.dumps(entry, indent=2))
