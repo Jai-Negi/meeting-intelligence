@@ -280,6 +280,8 @@ def groq_request_body(messages: list[dict], model: str, response_schema: dict | 
         body["max_completion_tokens"] = settings.llm_max_output_tokens
     if settings.llm_reasoning_effort:
         body["reasoning_effort"] = settings.llm_reasoning_effort
+    if settings.llm_temperature.strip():
+        body["temperature"] = float(settings.llm_temperature)
     return body
 
 
