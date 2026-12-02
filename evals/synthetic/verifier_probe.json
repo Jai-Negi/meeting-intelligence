@@ -1,12 +1,12 @@
 {
   "verifier_model": "qwen/qwen3.8-27b",
-  "verifier_prompt_version": "6",
+  "verifier_prompt_version": "8",
   "runs": 3,
   "stopped_early": null,
   "extras_caught_for_the_right_reason": "18 of 18",
   "controls_wrongly_failed": "0 of 12",
   "verifier_tokens_per_model_checked_probe": 1923,
-  "total_verifier_tokens": 34619,
+  "total_verifier_tokens": 34620,
   "per_probe": [
     {
       "probe": "extra: I'll order lunch",
@@ -391,7 +391,7 @@
         "caught_by": null,
         "failures_about_inserted_lines": [],
         "failures_about_base_text": [],
-        "verifier_tokens": 1857
+        "verifier_tokens": 1858
       },
       {
         "probe": "control: I'll be honest",
