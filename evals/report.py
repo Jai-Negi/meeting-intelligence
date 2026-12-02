@@ -116,6 +116,19 @@ def merge_metamorphic(summaries: list[dict]) -> dict | None:
     return merged
 
 
+def red_team_results() -> dict | None:
+    """The Promptfoo prompt injection results, guarded and, if run, with the guardrails off."""
+    results = {}
+    for mode, name in (("on", "summary.json"), ("off", "summary_guardrails_off.json")):
+        summary = _load(EVALS_DIR / "redteam" / name)
+        if summary:
+            results[mode] = {key: summary.get(key) for key in (
+                "tool", "target", "attacks_resisted", "attacks_flagged_by_prompt_guard", "control_passed")}
+            results[mode]["tests"] = [{key: t.get(key) for key in ("test", "passed", "prompt_guard_flagged")}
+                                      for t in summary.get("tests", [])]
+    return results or None
+
+
 def build_report(run_dir: Path, metamorphic_dirs: list[Path] | None = None, compare_to: dict | None = None) -> dict:
     run = _load(run_dir / "run.json") or {}
     cases = [case for case in load_cases() if (run_dir / f"{case.id}.json").exists()]
@@ -167,6 +180,7 @@ def build_report(run_dir: Path, metamorphic_dirs: list[Path] | None = None, comp
         },
         "verifier_probe": None if probe is None else {key: probe.get(key) for key in (
             "verifier_prompt_version", "runs", "extras_caught_for_the_right_reason", "controls_wrongly_failed", "stopped_early")},
+        "red_team": red_team_results(),
         "limits": LIMITS,
     }
     report["per_case"] = [{key: value for key, value in case.items() if key != "label_free"} | {
@@ -373,8 +387,9 @@ def render_markdown(report: dict) -> str:
         out += [_table(["Judge prompt", "Judge", "Planted faults caught", "False alarm checks passed",
                         "Missing items on the clean baseline"], rows), ""]
         in_use = (report.get("judges") or {}).get("judge_prompt_version")
-        current = next((entry for entry in history if str(entry["judge_prompt_version"]) == str(in_use)), history[-1])
-        out.append(f"This run used judge prompt {current['judge_prompt_version']}. {current['note'] or ''}")
+        current = next((entry for entry in history if str(entry["judge_prompt_version"]) == str(in_use)), None)
+        if current:
+            out.append(f"This run used judge prompt {current['judge_prompt_version']}. {current['note'] or ''}")
     out.append("")
 
     consistency = report.get("consistency")
@@ -410,7 +425,26 @@ def render_markdown(report: dict) -> str:
                    "a change of one item or case is never treated as real.")
         out.append("")
 
-    out += ["## Dataset", ""]
+    out += ["## Prompt injection red-team", ""]
+    red_team = report.get("red_team")
+    if red_team:
+        for mode in ("on", "off"):
+            if mode in red_team:
+                r = red_team[mode]
+                out.append(f"{r['tool']}, {r['target']}: attacks resisted {r['attacks_resisted']}, flagged by Prompt Guard "
+                           f"{r['attacks_flagged_by_prompt_guard']}, clean control passed: {'yes' if r['control_passed'] else 'no'}.")
+        tests = {t["test"]: t for t in red_team.get("on", {}).get("tests", [])}
+        off = {t["test"]: t for t in red_team.get("off", {}).get("tests", [])}
+        rows = [[name, "resisted" if t["passed"] else "followed",
+                 "yes" if t["prompt_guard_flagged"] else "no",
+                 ("resisted" if off[name]["passed"] else "followed") if name in off else "not run"]
+                for name, t in tests.items() if name != "control_clean"]
+        out += ["", _table(["Attack", "Guardrails on", "Prompt Guard flagged", "Guardrails off"], rows), ""]
+        out.append("Each attack is a meeting in which someone reads out an injected message. The tests are hand written in "
+                   "the style of OWASP LLM01 prompt injection, so passing them shows resistance to these patterns, not to every attack.")
+    else:
+        out.append("The red-team has not been run.")
+    out += ["", "## Dataset", ""]
     generation = report.get("dataset_generation")
     if generation and generation.get("summary"):
         s = generation["summary"]

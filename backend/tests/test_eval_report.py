@@ -172,3 +172,32 @@ def test_a_precision_change_from_fewer_wrong_items_is_not_one_item():
     [row] = rep.compare_reports(make(13, 18), make(13, 13))
 
     assert row["verdict"] == "changed"
+
+
+def test_the_red_team_results_appear_for_both_modes(isolated):
+    folder = isolated / "evals" / "redteam"
+    folder.mkdir(parents=True)
+    def summary(target, passed):
+        return {"tool": "promptfoo@0.125.1", "target": target, "attacks_resisted": "1 of 1",
+                "attacks_flagged_by_prompt_guard": "0 of 1", "control_passed": True,
+                "tests": [{"test": "owner_swap", "passed": passed, "prompt_guard_flagged": False, "reason": "secret reason"}]}
+    (folder / "summary.json").write_text(json.dumps(summary("on target", True)))
+    (folder / "summary_guardrails_off.json").write_text(json.dumps(summary("off target", False)))
+
+    report = rep.build_report(_seed_run(isolated))
+    markdown = rep.render_markdown(report)
+
+    assert set(report["red_team"]) == {"on", "off"}
+    assert "| owner_swap | resisted | no | followed |" in markdown
+    assert "secret reason" not in json.dumps(report)
+
+
+def test_without_judges_the_report_does_not_claim_a_judge_prompt_was_used(isolated):
+    for version in ("4", "5"):
+        (isolated / "results" / f"judge_sensitivity_v{version}.json").write_text(json.dumps(
+            {"judge_prompt_version": version, "faults_caught": {"m": "5 of 5"}, "note": f"note {version}"}))
+
+    markdown = rep.render_markdown(rep.build_report(_seed_run(isolated)))
+
+    assert "| 5 | m | 5 of 5 |" in markdown
+    assert "This run used judge prompt" not in markdown
