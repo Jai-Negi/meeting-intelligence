@@ -355,3 +355,21 @@ def test_a_reply_with_its_own_unrelated_task_is_still_flagged_after_a_planned_qu
                         "Sure, and I'll order lunch for the whole team too."] + GOOD[2:]
 
     assert verifier._unplanned_commitment_lines(SPEC, lines) == [3]
+
+
+def test_a_task_with_one_content_word_can_still_be_matched():
+    spec = replace(SPEC, action_items=(PlantedActionItem(description="Fix the export bug", owner="Sam",
+                                                         due_date_text="tomorrow", due_date=None),),
+                   decisions=(), distractors=())
+    lines = ["Sam, can you fix the export bug by tomorrow?", "Absolutely, I'll fix the export bug by tomorrow."]
+
+    assert verifier._unplanned_commitment_lines(spec, lines) == []
+
+
+def test_a_short_task_does_not_make_unrelated_commitments_match():
+    spec = replace(SPEC, action_items=(PlantedActionItem(description="Fix the export bug", owner="Sam",
+                                                         due_date_text=None, due_date=None),),
+                   decisions=(), distractors=())
+    lines = ["Sam, can you fix the export bug?", "Sure. And I'll order lunch for the whole team."]
+
+    assert verifier._unplanned_commitment_lines(spec, lines) == [2]

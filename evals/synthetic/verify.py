@@ -25,7 +25,7 @@ from evals.text import content_words as _content_words
 from evals.text import normalise, straighten_quotes
 from evals.text import numbers as _numbers
 
-VERIFIER_PROMPT_VERSION = "7"
+VERIFIER_PROMPT_VERSION = "8"
 
 # A case is only accepted when this many independent semantic passes all pass
 SEMANTIC_PASSES = 2
@@ -127,6 +127,12 @@ def deterministic_checks(spec: Spec, lines: list[str]) -> DeterministicResult:
     return result
 
 
+def _needed(item_words: set[str]) -> int:
+    """Shared words needed to match a planted item: two, or all of them for a very short task
+    such as "Fix the export bug", whose only content word is "export"."""
+    return max(1, min(2, len(item_words)))
+
+
 def _unplanned_commitment_lines(spec: Spec, lines: list[str]) -> list[int]:
     """First-person commitment lines that match no planted item.
 
@@ -155,10 +161,10 @@ def _unplanned_commitment_lines(spec: Spec, lines: list[str]) -> list[int]:
         if len(words) < 2:
             words = with_previous
         covered = any(
-            len(words & item_words) >= 2
+            len(words & item_words) >= _needed(item_words)
             # A reply that shares a word with a planted task, and with the question
-            # before it shares two, is answering that task
-            or (words & item_words and len(with_previous & item_words) >= 2)
+            # before it shares enough, is answering that task
+            or (words & item_words and len(with_previous & item_words) >= _needed(item_words))
             for item_words in planted
         )
         if not covered:
