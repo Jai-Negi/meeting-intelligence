@@ -57,16 +57,21 @@ def test_a_case_that_passes_first_time_is_built_from_its_spec():
     assert log["attempts"][0]["writer_tokens"] == 1200
 
 
-def test_a_retry_tells_the_writer_why_the_last_draft_failed():
+def test_a_retry_repairs_the_last_draft_with_its_numbered_lines_and_reasons():
     writer = _FakeWriter()
-    verifier = _verifier((False, ["owner 'Ben' is never named"]), (True, []))
+    verifier = _verifier((False, ["line 2 looks like a commitment that is not in the plan"]), (True, []))
 
     case, log = generate.generate_case(SPEC, writer, verifier, now=lambda: FIXED_TIME)
 
     assert case.generation.attempts == 2
-    assert "previous draft was rejected" not in writer.prompts[0]
-    assert "- owner 'Ben' is never named" in writer.prompts[1]
-    assert [attempt["passed"] for attempt in log["attempts"]] == [False, True]
+    assert "Repair it" not in writer.prompts[0]
+    repair = writer.prompts[1]
+    assert "Repair it" in repair
+    assert "- line 2 looks like a commitment that is not in the plan" in repair
+    assert "2. Yes, today." in repair
+    assert "Keep every other line exactly as it is" in repair
+    assert [a["mode"] for a in log["attempts"]] == ["write", "repair"]
+    assert [a["passed"] for a in log["attempts"]] == [False, True]
 
 
 def test_a_spec_is_discarded_after_three_failed_attempts():
@@ -178,3 +183,20 @@ def test_a_completed_run_clears_an_earlier_stopped_note(tmp_path):
     log = generate.run((SPEC,), _FakeWriter(), cases_dir=tmp_path, log_path=log_path, verify_fn=_verifier((True, [])))
 
     assert "stopped_early" not in log
+
+
+def test_the_writer_prompt_forbids_extra_tasks_with_examples():
+    prompt = generate.writer_prompt(SPEC, [])
+
+    assert "This is the most important rule" in prompt
+    assert '"we should"' in prompt and '"let\'s"' in prompt
+    assert "Wrong, because these are tasks that are not in the list" in prompt
+    assert "Right, small talk that plans nothing" in prompt
+    assert generate.WRITER_PROMPT_VERSION == "5"
+
+
+def test_a_repair_keeps_the_plan_in_view():
+    repair = generate.repair_prompt(SPEC, ["A line."], ["length is 10 words, expected 48 to 112"])
+
+    assert "Upload the slides to the shared drive. Owner: Ben" in repair
+    assert "smallest change that works" in repair

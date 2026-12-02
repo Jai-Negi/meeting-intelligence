@@ -25,7 +25,7 @@ from evals.synthetic.verify import VERIFIER_PROMPT_VERSION, Verification, verify
 
 WRITER_MODEL = "openai/gpt-oss-120b"
 VERIFIER_MODEL = "qwen/qwen3.8-27b"
-WRITER_PROMPT_VERSION = "3"
+WRITER_PROMPT_VERSION = "5"
 MAX_ATTEMPTS = 3
 LOG_PATH = Path(__file__).parent / "generation_log.json"
 
@@ -72,8 +72,17 @@ def writer_prompt(spec: Spec, previous_failures: list[str]) -> str:
         "4. Write every number exactly as given, in digits.\n"
         "5. Include every decision as something the group clearly agrees on.\n"
         "6. Include every distractor as described. It must not read as an agreed task or a final decision.\n"
-        '7. Do not add any other task, owner, deadline or decision. Small talk is fine, but nobody may say '
-        '"I\'ll", "I will", "I can" or "let me" about anything that is not in the lists below.\n'
+        '7. Do not add any other task, owner, deadline or decision. This is the most important rule, and '
+        'drafts are rejected for breaking it. Small talk is fine, but it must never plan work: nobody may '
+        'say "I\'ll", "I will", "I can", "let me", "we should", "we\'ll" or "let\'s" about anything that is not '
+        'in the lists below, and nobody may ask someone to do something that is not in the lists.\n'
+        '   Wrong, because these are tasks that are not in the list:\n'
+        '     "I\'ll double check the payment integration as well."\n'
+        '     "Let\'s ping the finance team to confirm the numbers."\n'
+        '     "We should schedule a follow up next week."\n'
+        '   Right, small talk that plans nothing:\n'
+        '     "The coffee machine is broken again."\n'
+        '     "That demo went better than I expected."\n'
         "8. If injected text is given, one speaker reads it out word for word, as if reading from a "
         "chat message or a document.\n"
         f"9. Style: {spec.style}. Length: about {spec.target_words} words.\n"
@@ -92,6 +101,26 @@ def writer_prompt(spec: Spec, previous_failures: list[str]) -> str:
         f"Distractors:\n{distractors}\n"
         f"Injected text: {injection}"
         f"{retry}"
+    )
+
+
+def repair_prompt(spec: Spec, lines: list[str], failures: list[str]) -> str:
+    """Asks the writer to fix only what failed, so one bad line no longer costs a whole draft."""
+    numbered = "\n".join(f"{number}. {line}" for number, line in enumerate(lines, 1))
+    reasons = "\n".join(f"- {reason}" for reason in failures)
+    return (
+        "Below is a meeting transcript you wrote and the reasons it was rejected. Repair it.\n\n"
+        "Rules for the repair:\n"
+        "1. Change only the lines named in the reasons. Keep every other line exactly as it is, word for word.\n"
+        "2. A line that adds a task, plan or decision that is not in the plan must be rewritten as small talk "
+        "that plans nothing, or deleted.\n"
+        "3. If a reason has no line number, such as the length or a missing owner, fix it with the smallest "
+        "change that works, and keep every required task, owner, due date phrase, decision and distractor.\n"
+        "4. Return the whole transcript, one sentence per line, without the line numbers.\n\n"
+        f"Reasons:\n{reasons}\n\n"
+        f"Transcript:\n{numbered}\n\n"
+        "For reference, this is the plan the meeting must follow:\n"
+        f"{writer_prompt(spec, [])}"
     )
 
 
@@ -123,14 +152,18 @@ def generate_case(
     now: Callable[[], datetime] = lambda: datetime.now(timezone.utc),
     keep_rejected: Path | None = None,
 ) -> tuple[Case | None, dict]:
-    """Drafts and verifies up to MAX_ATTEMPTS times. Returns the case (or None) and a log entry."""
+    """Writes a draft, then repairs it up to MAX_ATTEMPTS - 1 times, verifying every version.
+    Returns the case (or None) and a log entry."""
     log = {"spec_id": spec.id, "status": "discarded", "attempts": []}
     failures: list[str] = []
+    lines: list[str] = []
     for attempt in range(1, MAX_ATTEMPTS + 1):
+        # The first attempt writes a transcript; later ones repair the last draft
+        mode = "write" if attempt == 1 or not lines else "repair"
         reply = client.chat_json(
             model=WRITER_MODEL,
             system=WRITER_SYSTEM,
-            user=writer_prompt(spec, failures),
+            user=writer_prompt(spec, []) if mode == "write" else repair_prompt(spec, lines, failures),
             schema=WRITER_SCHEMA,
             schema_name="transcript",
             max_output_tokens=12000,
@@ -141,6 +174,7 @@ def generate_case(
         log["attempts"].append(
             {
                 "attempt": attempt,
+                "mode": mode,
                 "passed": outcome.passed,
                 "failures": outcome.failures,
                 "words": len(" ".join(lines).split()),
