@@ -15,6 +15,7 @@ ALL_OFF = {
     "guardrail_delimit_transcript": False,
     "llm_max_output_tokens": 0,
     "llm_reasoning_effort": "",
+    "llm_temperature": "",
 }
 
 
@@ -244,3 +245,19 @@ def test_a_budget_of_zero_means_no_cap(monkeypatch):
 
 def test_the_budget_is_a_permanent_error_so_agents_do_not_retry_it():
     assert issubclass(llm_tool.TokenBudgetExceeded, llm_tool.LLMPermanentError)
+
+
+def test_the_decision_prompt_tells_tasks_and_decisions_apart():
+    prompt = decision_agent.SYSTEM_PROMPT
+
+    assert "is an action item, not a decision, so leave it out" in prompt
+    assert "'Tom will fix the login bug by Wednesday' is a task" in prompt
+    assert "'Move the release to Friday'" in prompt
+
+
+def test_a_set_temperature_is_sent_and_an_empty_one_is_not(monkeypatch):
+    _set(monkeypatch, llm_temperature="0.2")
+    assert llm_tool.groq_request_body([], "m", None, "x")["temperature"] == 0.2
+
+    _set(monkeypatch, llm_temperature="")
+    assert "temperature" not in llm_tool.groq_request_body([], "m", None, "x")
