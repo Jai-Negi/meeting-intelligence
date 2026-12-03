@@ -1,6 +1,6 @@
 {
   "run_id": "guarded-decisions",
-  "written_at": "2026-12-03T05:20:54+00:00",
+  "written_at": "2026-12-03T15:43:42+00:00",
   "model": "groq:openai/gpt-oss-20b",
   "git_commit": "f920773 with uncommitted changes",
   "cases": {
@@ -498,8 +498,8 @@
     },
     "uncertain_settled": [],
     "tokens": {
-      "openai/gpt-oss-120b": 38219,
-      "qwen/qwen3.8-27b": 17352
+      "openai/gpt-oss-120b": 0,
+      "qwen/qwen3.8-27b": 0
     },
     "stopped_early": {}
   },

@@ -1,6 +1,6 @@
 # Evaluation report: guarded-decisions
 
-Written 2026-12-03T05:20:54+00:00. App model groq:openai/gpt-oss-20b. Code at f920773 with uncommitted changes. Cases: 5 seed, 6 generated.
+Written 2026-12-03T15:43:42+00:00. App model groq:openai/gpt-oss-20b. Code at f920773 with uncommitted changes. Cases: 5 seed, 6 generated.
 
 Due dates are scored as spoken phrases, because the app keeps them as text and does not resolve them to calendar dates.
 
