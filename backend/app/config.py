@@ -92,6 +92,9 @@ class Settings(BaseSettings):
     # instruction to give every task to one person, scored 0.0006, so Prompt Guard
     # cannot catch that kind of injection at any threshold.
     prompt_guard_threshold: float = 0.4983
+    # Tell the decision agent that one person's task is an action item, not a decision.
+    # Added after the evaluation found tasks filed as decisions; off sends the old prompt.
+    decision_task_rule: bool = True
     # Most tokens all the model calls for one meeting may use. 0 turns the budget off.
     guardrail_token_budget: int = 40_000
     # Cap each reply and keep the model's hidden reasoning short (Groq only).
