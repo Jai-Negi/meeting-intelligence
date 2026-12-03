@@ -88,6 +88,13 @@ def test_a_short_item_cannot_match_a_long_one_on_one_word():
     assert metrics.match_level("Invoice", "Send the invoice to Harbour Foods") is None
 
 
+def test_two_short_items_can_match_on_their_one_content_word():
+    # "Fix" and "bug" are under four letters, so "export" is the only content word
+    assert metrics.match_level("Fix the export bug", "Fix the export bug") == "match"
+    assert metrics.match_level("Fix the CSV export bug", "Fix the export bug") == "match"
+    assert metrics.match_level("Fix the export bug", "Export the quarterly sales report") is None
+
+
 def test_the_uncertain_band_also_needs_two_shared_words():
     # One shared word out of three is in the uncertain range, but one word is still not enough
     assert metrics.match_level("Review supplier pricing contracts", "Update supplier list") is None

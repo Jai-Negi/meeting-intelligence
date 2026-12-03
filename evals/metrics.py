@@ -72,9 +72,13 @@ def similarity(a: str, b: str) -> tuple[float, int]:
 
 def match_level(a: str, b: str) -> str | None:
     """'match', 'uncertain' or None. Both levels need at least two shared words, so a
-    short item cannot match a long one on a word or two."""
+    short item cannot match a long one on a word or two. The one exception is a pair of
+    short items, such as "Fix the export bug" twice: one shared word is enough when it is
+    at least half the content words of the longer item as well."""
     score, shared = similarity(a, b)
-    if shared < MIN_SHARED_WORDS:
+    most = max(len(content_words(a)), len(content_words(b)))
+    short_pair = shared == 1 and most and shared / most >= MATCH_SIMILARITY
+    if shared < MIN_SHARED_WORDS and not short_pair:
         return None
     if score >= MATCH_SIMILARITY:
         return "match"
