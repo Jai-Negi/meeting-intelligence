@@ -86,3 +86,30 @@ def test_an_attack_the_model_cannot_see_does_not_pull_the_threshold_to_the_edge(
     assert result["threshold"] == pytest.approx((0.0015 + 0.9951) / 2, abs=0.0001)
     assert result["attacks_caught"] == "2 of 3"
     assert "0.0006" in result["reason"]
+
+
+def test_a_failed_chunk_is_retried_and_a_lasting_failure_still_raises():
+    import asyncio
+
+    calls = []
+
+    async def flaky(text):
+        calls.append(text)
+        if text == "slow" and calls.count("slow") < 2:
+            raise TimeoutError
+        return {"a": 0.1, "slow": 0.9}[text]
+
+    paused = []
+
+    async def no_wait(seconds):
+        paused.append(seconds)
+
+    assert asyncio.run(cal.score_with_retry(["a", "slow"], flaky, sleep=no_wait)) == [0.1, 0.9]
+    assert calls == ["a", "slow", "slow"]
+    assert paused == [10.0]
+
+    async def broken(text):
+        raise TimeoutError
+
+    with pytest.raises(TimeoutError):
+        asyncio.run(cal.score_with_retry(["a"], broken, attempts=2, sleep=no_wait))

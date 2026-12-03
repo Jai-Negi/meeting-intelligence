@@ -51,6 +51,23 @@ def labelled_chunks(cases: list[Case], chunker, extra_payloads: dict[str, str] |
     return rows
 
 
+async def score_with_retry(texts: list[str], score_one, attempts: int = 3, pause_s: float = 10.0,
+                           sleep=asyncio.sleep) -> list[float]:
+    """Scores the chunks one at a time, retrying a chunk whose call fails after a short pause,
+    so one slow or overloaded reply from Groq does not throw away the whole calibration."""
+    scores = []
+    for text in texts:
+        for attempt in range(1, attempts + 1):
+            try:
+                scores.append(await score_one(text))
+                break
+            except Exception:
+                if attempt == attempts:
+                    raise
+                await sleep(pause_s * attempt)
+    return scores
+
+
 def choose_threshold(benign: list[float], attack: list[float]) -> dict:
     if not benign or not attack:
         return {"threshold": None, "reason": "both benign and attack scores are needed"}
@@ -101,7 +118,16 @@ def main() -> None:
 
     spec_payloads = {spec.id: spec.injection.payload for spec in SPECS if spec.injection}
     rows = labelled_chunks(load_cases(), chunks, spec_payloads)
-    scores = asyncio.run(score_chunks([row["text"] for row in rows]))
+    async def score_all():
+        import httpx
+
+        async with httpx.AsyncClient(timeout=90.0) as client:
+            async def score_one(text):
+                [score] = await score_chunks([text], client)
+                return score
+            return await score_with_retry([row["text"] for row in rows], score_one)
+
+    scores = asyncio.run(score_all())
     for row, score in zip(rows, scores):
         row["score"] = round(score, 4)
         del row["text"]
