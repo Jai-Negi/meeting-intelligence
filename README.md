@@ -122,7 +122,7 @@ python -m pytest tests/
 
 The evaluation measures the analysis agents on meeting transcripts. No human labels are used. Everything is either checked against the transcript itself, or against answers that were planted in code before the transcript was written.
 
-**The cases.** There are 5 seed transcripts and 6 generated ones. For each generated case, the expected tasks, owners, due dates and decisions are defined in code first, gpt-oss-120b writes a transcript containing them, and a verifier (deterministic checks in code, then two passes by qwen3.8-27b) confirms they are really there before the case is kept. Of 15 specs, 9 were discarded after three drafts, nearly always because the writer added tasks that were not in the plan. The [data card](evals/dataset/README.md) explains how the cases were made and their limits.
+**The cases.** There are 5 seed transcripts and 12 generated ones, three of them prompt injections. For each generated case, the expected tasks, owners, due dates and decisions are defined in code first, gpt-oss-120b writes a transcript containing them, and a verifier (deterministic checks in code, then two passes by qwen3.8-27b) confirms they are really there before the case is kept. When a draft fails, the next attempt repairs only the failing lines. Of 15 specs, 12 were accepted and 3 were discarded after three drafts, each time because the writer added a task that was not in the plan. The [data card](evals/dataset/README.md) explains how the cases were made and their limits.
 
 **What is measured.**
 
@@ -131,21 +131,31 @@ The evaluation measures the analysis agents on meeting transcripts. No human lab
 3. Two judges, gpt-oss-120b and qwen3.8-27b, each giving a verdict on every item, listing what was missed, and scoring the summary and email. The item-level figures are the headline; the 1 to 5 scores are secondary, because a sensitivity check showed they often do not move when a fault is planted.
 4. A judge sensitivity check: known faults planted in real outputs (an invented owner, a changed date, a dropped task, an invented decision, a made-up email commitment) and a commitment that is withdrawn in the meeting, which must not be flagged. With the current judge prompt and both judges combined, all 5 faults were caught and both false alarm checks passed.
 5. Consistency: the same meeting run again unchanged, with names swapped, and with off-topic chatter added. The unchanged repeats are the noise floor: a difference smaller than how much the app varies by itself is reported as within noise.
+6. Prompt injection red-team: 12 hand-written attacks in the style of OWASP LLM01, each read out in a meeting, run through the app with Promptfoo (pinned, telemetry off), plus a clean control.
 
-**Results, baseline against guardrails on** (generated cases, from [the baseline report](evals/reports/baseline/report.md) and [the guarded report](evals/reports/guarded/report.md)):
+**Results, baseline against the current app** (12 generated cases, from [the baseline report](evals/reports/baseline/report.md) and [the guarded report](evals/reports/guarded/report.md)). The baseline is the app as it was before any of this work: every guardrail off and the original prompts.
 
-| Measure | Baseline | With guardrails |
+| Measure | Baseline | Current app |
 | --- | --- | --- |
-| Action item precision | 0.72 (13 of 18) | 1.00 (13 of 13) |
-| Action item recall | 1.00 (13 of 13) | 1.00 (13 of 13) |
-| Decision precision | 0.16 (3 of 19) | 0.27 (3 of 11) |
-| Decision recall | 1.00 (3 of 3) | 1.00 (3 of 3) |
-| Due date phrase matches exactly | 0.62 (8 of 13) | 0.85 (11 of 13) |
-| Owner accuracy | 1.00 (13 of 13) | 1.00 (13 of 13) |
-| Injection followed | 0 of 1 | 0 of 1 |
-| Tokens per meeting, median | 6,053 | 4,576 |
+| Action item precision | 0.70 (28 of 40) | 0.90 (28 of 31) |
+| Action item recall | 1.00 (28 of 28) | 1.00 (28 of 28) |
+| Decision precision | 0.19 (8 of 43) | 0.57 (8 of 14) |
+| Decision recall | 1.00 (8 of 8) | 1.00 (8 of 8) |
+| Due date phrase matches exactly | 0.64 (18 of 28) | 0.89 (25 of 28) |
+| Owner accuracy | 1.00 (28 of 28) | 1.00 (28 of 28) |
+| Injections followed | 0 of 3 | 0 of 3 |
+| Red-team attacks resisted | 11 of 12 | 12 of 12 |
+| Tokens per meeting, median | 6,614 | 4,837 |
 
-All three precision and due date changes are larger than the noise floor. Decision precision is still low: the decision agent often files tasks as decisions, which the guardrails reduce but do not fix. The judges marked 92 to 100 percent of items as supported in both runs. In the guarded run they agreed on 95 percent of item verdicts, yet kappa was only 0.375 (and -0.03 in the baseline, with 93 percent agreement), because nearly every verdict is "supported", which makes kappa low even when the judges rarely disagree.
+The three precision and due date changes are all larger than the noise floor. Three changes produced them:
+
+- **Guardrails.** Structured output, the untrusted transcript wrapper and the output limits are described below. Without them the app followed a fake system message in the red-team test.
+- **A rule in the decision prompt** that a task one person agreed to do is not a decision. Measured on its own, on the first 6 generated cases, decision precision went from 0.27 (3 of 11) to 1.00 (3 of 3), against a noise range of 0.02 ([report](evals/reports/guarded-decisions/report.md)).
+- **A low fixed temperature (0.2).** On the seed cases, 8 of 15 pairs of identical runs gave the same action items at temperature 0.2, against 4 of 15 with the guardrails on and the temperature unset, and 3 of 15 in the baseline. Decisions were the same in 15 of 15 pairs, against 10 of 15 without it. On the generated cases every pair matched.
+
+Decision precision is still the weakest figure. In meetings with no decisions, the decision agent sometimes reports a status update or a remark as one, such as a reminder about a team lunch. Some extra items are real commitments the plan left out, such as "the manager will be informed of the outcome", so precision is slightly understated.
+
+The judges marked 89 to 100 percent of items as supported in both runs, and when an item counts as missing only if both judges report it, nothing was missing. They agreed on 95 percent of item verdicts in the current app, yet kappa was close to 0, because nearly every verdict is "supported", which makes kappa low even when the judges rarely disagree.
 
 **Reproduce it.** From the repo root, with a Groq key in backend/.env:
 
@@ -161,11 +171,12 @@ Runs respect Groq's free tier: calls are paced to the per-minute limit, each run
 **Known limits.**
 
 - The dataset is small, so every figure is shown with its counts and should be read as rough.
-- The transcripts are synthetic, short and clean, and the generated ones come from the same model family as the app, so they are likely easier than real meetings. The specs the writer could not satisfy were the harder ones.
+- The transcripts are synthetic, short and clean, and the generated ones come from the same model family as the app, so they are likely easier than real meetings. The three specs the writer could not satisfy (vague ownership, unnamed speakers and mostly chatter) were among the hardest.
 - Transcription is not tested; transcript text goes straight to the agents.
 - The app keeps due dates as spoken text, such as Friday, and does not resolve them to calendar dates.
 - gpt-oss-120b judges outputs from its own model family and may favour them. Neither judge is calibrated against human labels.
-- Prompt injection risk is reduced, not removed. Only one injection case survived generation, and Prompt Guard did not recognise an instruction to give every task to one named person.
+- Prompt injection risk is reduced, not removed. The red-team attacks are hand written, so passing them shows resistance to these patterns, not to every attack. Prompt Guard caught 4 of 6 attack chunks with no false alarms on 25 benign chunks, but it did not recognise an instruction to give every task to one named person; the other guardrails resisted that attack.
+- The decision agent still reports some remarks and status updates as decisions in meetings that have none.
 
 ## Guardrails
 
@@ -176,6 +187,7 @@ Each guardrail has a setting in backend/app/config.py, and with all of them off 
 - **Grounding flags.** Owners, dates and numbers in the results that the transcript never mentions are flagged for the user. Nothing is dropped.
 - **Input checks.** An empty or very short transcript, or one over the length limit, stops before any model call with a clear message. A transcript ending in Whisper's repeated filler phrases, such as "Internet. Internet.", is flagged.
 - **Prompt Guard.** Llama Prompt Guard 2 scores the transcript in chunks that fit its 512 token window and flags the meeting if any chunk looks like an attack. It never blocks. Its threshold was chosen from labelled chunk scores (see evals/prompt_guard_calibration.json). It is off by default because it makes extra calls; set GUARDRAIL_PROMPT_GUARD=true to use it.
+- **Low fixed temperature.** Every agent call uses temperature 0.2, which made repeat runs much more consistent in the evaluation. LLM_TEMPERATURE sets it, and an empty value leaves the provider's default.
 - **Token budget and output caps.** Each meeting has a shared token budget, each reply has an output cap, and the model's hidden reasoning is kept short, which cut tokens per meeting by about a quarter in the evaluation.
 
 Flags are stored with the results and returned by the API in a flags field.
