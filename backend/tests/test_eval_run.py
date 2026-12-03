@@ -374,8 +374,9 @@ def test_a_guarded_run_with_several_agents_shares_one_budget_and_keeps_email_out
     assert seen["email"] is None
 
 
-def test_the_off_mode_leaves_temperature_unset():
+def test_the_off_mode_leaves_temperature_unset_and_the_decision_task_rule_off():
     assert run_eval.GUARDRAIL_MODES["off"]["LLM_TEMPERATURE"] == ""
+    assert run_eval.GUARDRAIL_MODES["off"]["DECISION_TASK_RULE"] == "false"
 
 
 def test_a_groq_rate_limit_failure_stops_the_run_and_caches_nothing(collector, tmp_path):
