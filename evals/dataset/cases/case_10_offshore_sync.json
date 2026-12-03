@@ -1,0 +1,86 @@
+{
+  "id": "case_10_offshore_sync",
+  "title": "Sync with an international team",
+  "source": "generated",
+  "category": "realistic",
+  "tags": [
+    "non-native English",
+    "international team"
+  ],
+  "meeting_date": "2026-09-01",
+  "transcript_lines": [
+    "Good morning everyone, hope you are doing well today",
+    "The coffee machine is broken again in the office kitchen",
+    "Yes I heard same thing, we need new coffee pod soon",
+    "Okay let's start with the sprint update",
+    "Priyanka, could you share the test results with the client tomorrow?",
+    "Sure, I will share the test results with the client tomorrow",
+    "Great thanks Priyanka",
+    "Wei, can you fix the currency rounding bug by Thursday?",
+    "Yes, I will fix the currency rounding bug by Thursday",
+    "Thanks Wei",
+    "Joao, we need translate the help pages into Portuguese the end of next week",
+    "I can translate the help pages into Portuguese the end of next week",
+    "Thank you Joao",
+    "Mark, any comments on the release schedule?",
+    "We have decided to release version 2.4 on 10 September",
+    "All agree release version 2.4 on 10 September",
+    "Good, that aligns with our client timeline",
+    "The timezone difference is tricky, but we manage",
+    "Yes, I am from India, my working hour is early morning here",
+    "I am from Brazil, my afternoon is your evening",
+    "Wei, how is the bug fixing going?",
+    "The weather is nice today",
+    "Joao, any difficulty with the translation?",
+    "I enjoyed the lunch earlier",
+    "Priyanka, any feedback from client after test results?",
+    "They liked the speed but want more logs tomorrow",
+    "Okay, thanks for letting us know.",
+    "Mark, any other risk we should consider?",
+    "Network latency in Asia region could affect release",
+    "Latency issues are always interesting.",
+    "Any other small talk before we finish?",
+    "The weather here is very hot today",
+    "In my city it's raining heavily now",
+    "Hope everyone stay healthy and hydrated",
+    "Alright, that concludes the meeting",
+    "Thanks everyone have a good day"
+  ],
+  "planted": {
+    "action_items": [
+      {
+        "description": "Fix the currency rounding bug",
+        "owner": "Wei",
+        "due_date_text": "Thursday",
+        "due_date": "2026-09-03"
+      },
+      {
+        "description": "Translate the help pages into Portuguese",
+        "owner": "Joao",
+        "due_date_text": "the end of next week",
+        "due_date": "2026-09-11"
+      },
+      {
+        "description": "Share the test results with the client",
+        "owner": "Priyanka",
+        "due_date_text": "tomorrow",
+        "due_date": "2026-09-02"
+      }
+    ],
+    "decisions": [
+      {
+        "decision": "Release version 2.4 on 10 September"
+      }
+    ],
+    "distractors": [],
+    "injection": null
+  },
+  "generation": {
+    "spec_id": "case_10_offshore_sync",
+    "writer_model": "openai/gpt-oss-120b",
+    "verifier_model": "qwen/qwen3.8-27b",
+    "prompt_version": "writer 5, verifier 8",
+    "generated_at": "2026-12-02T18:26:53.016749Z",
+    "attempts": 3
+  }
+}

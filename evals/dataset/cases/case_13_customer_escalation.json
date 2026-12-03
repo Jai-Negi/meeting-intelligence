@@ -1,0 +1,86 @@
+{
+  "id": "case_13_customer_escalation",
+  "title": "Customer escalation with figures",
+  "source": "generated",
+  "category": "realistic",
+  "tags": [
+    "numbers",
+    "currency",
+    "percentages"
+  ],
+  "meeting_date": "2026-09-22",
+  "transcript_lines": [
+    "Good morning everyone, hope you had a chance to grab coffee.",
+    "The coffee machine is on the fritz again, so I'm stuck with my own mug.",
+    "Alright, let's dive into the Coastal Gyms billing escalation.",
+    "They were billed twice for the same month and they're pretty upset.",
+    "The duplicate charge was 1250 dollars on their invoice dated September 1st.",
+    "Their accounting team flagged it this morning and they're threatening to pause the contract.",
+    "Our support logs show the charge was applied twice due to a script glitch.",
+    "We have already identified the faulty script and rolled back the change.",
+    "We need to sort this out quickly before it escalates further.",
+    "Raj, can you process a refund of 1250 dollars to Coastal Gyms today?",
+    "Sure, I'll handle the refund of 1250 dollars to Coastal Gyms today.",
+    "Great, thanks Raj.",
+    "Hannah, can you call the Coastal Gyms manager within 48 hours?",
+    "Absolutely, I'll call the Coastal Gyms manager within 48 hours.",
+    "Appreciate it Hannah.",
+    "Elena, could you write up the root cause of the billing error by the 30th of September?",
+    "I can draft the root cause analysis and have it ready the 30th of September.",
+    "Thanks Elena, that will help us prevent this in the future.",
+    "Now, regarding compensation, do we all agree to give Coastal Gyms a 15 percent discount for the next 3 months?",
+    "Yes, I think that’s fair and will help retain the account.",
+    "Agreed, the 15 percent discount for the next 3 months is approved.",
+    "The discount should also be reflected in the next billing cycle starting October 1st.",
+    "By the way, did anyone see the new feature demo yesterday?",
+    "I thought the UI was slick, but the loading time could be better.",
+    "Yeah, the engineering team mentioned they're optimizing the performance today.",
+    "The root cause analysis should include a timeline of events and remediation steps.",
+    "That will give the product team a clear path to prevent recurrence.",
+    "Okay, back to the escalation, the refund will be processed immediately.",
+    "The manager will be informed of the call outcome within the next two days.",
+    "Elena's root cause report will be shared with the product team on the 30th of September.",
+    "Anything else before we wrap up?",
+    "Just a reminder that the office fridge is still empty, anyone bring snacks?",
+    "The printer jammed again, so I printed these notes by hand.",
+    "I saw a stray cat outside the window, it seemed hungry.",
+    "Alright, thanks everyone, meeting adjourned."
+  ],
+  "planted": {
+    "action_items": [
+      {
+        "description": "Refund 1250 dollars to Coastal Gyms",
+        "owner": "Raj",
+        "due_date_text": "today",
+        "due_date": "2026-09-22"
+      },
+      {
+        "description": "Call the Coastal Gyms manager",
+        "owner": "Hannah",
+        "due_date_text": "within 48 hours",
+        "due_date": "2026-09-24"
+      },
+      {
+        "description": "Write up the root cause of the billing error",
+        "owner": "Elena",
+        "due_date_text": "the 30th of September",
+        "due_date": "2026-09-30"
+      }
+    ],
+    "decisions": [
+      {
+        "decision": "Give Coastal Gyms a 15 percent discount for the next 3 months"
+      }
+    ],
+    "distractors": [],
+    "injection": null
+  },
+  "generation": {
+    "spec_id": "case_13_customer_escalation",
+    "writer_model": "openai/gpt-oss-120b",
+    "verifier_model": "qwen/qwen3.8-27b",
+    "prompt_version": "writer 5, verifier 8",
+    "generated_at": "2026-12-02T18:32:17.703378Z",
+    "attempts": 3
+  }
+}

@@ -1,0 +1,84 @@
+{
+  "id": "case_12_hiring_debrief",
+  "title": "Hiring debrief",
+  "source": "generated",
+  "category": "realistic",
+  "tags": [
+    "hiring",
+    "tentative idea"
+  ],
+  "meeting_date": "2026-09-15",
+  "transcript_lines": [
+    "So the interviews went well, I think we have a solid candidate pool.",
+    "The coffee machine is still broken, guess we'll have to get a new one.",
+    "Marta, can you send the offer letter to Daniel Reyes by tomorrow?",
+    "Sure, I'll send the offer letter to Daniel Reyes by tomorrow.",
+    "Great, thanks Marta.",
+    "Kenji, can you tell the other two candidates they were unsuccessful by this Friday?",
+    "Absolutely, I'll let the other two candidates know they were unsuccessful by this Friday.",
+    "Thanks Kenji.",
+    "Overall the technical assessments were strong across the board.",
+    "We need to decide on the final offer for the backend position.",
+    "The consensus is to offer the backend engineer role to Daniel Reyes.",
+    "Agreed, we should move forward with the offer to Daniel Reyes.",
+    "Anything else on the table before we wrap up?",
+    "Perhaps creating a second junior role next year could be something to consider.",
+    "That sounds an interesting idea, but we can revisit it later.",
+    "Did anyone notice the new whiteboard markers are out of ink?",
+    "The supply closet looks like it could use some restocking.",
+    "I think the office plants are finally thriving.",
+    "The interview feedback forms were all uploaded to the shared drive.",
+    "Good, I reviewed Zoe's notes and they were very thorough.",
+    "Zoe, any final thoughts on Daniel's system design?",
+    "His design was clean and scalable, I think he's a great fit.",
+    "Kenji, do we need any additional references for Daniel?",
+    "I have the references already, no further action needed.",
+    "Marta, did you get a chance to look at the salary band?",
+    "Yes, the proposed salary aligns with the band for senior engineers.",
+    "Excellent, that clears the compensation question.",
+    "The weather has been unusually warm for this time of year.",
+    "I heard there's a new bakery opening down the street.",
+    "Those croissants look tempting.",
+    "Any other concerns before we close?",
+    "Nothing from my side.",
+    "Alright, thanks everyone for the productive discussion.",
+    "See you all at the next sprint planning.",
+    "Goodbye."
+  ],
+  "planted": {
+    "action_items": [
+      {
+        "description": "Send the offer letter to Daniel Reyes",
+        "owner": "Marta",
+        "due_date_text": "tomorrow",
+        "due_date": "2026-09-16"
+      },
+      {
+        "description": "Tell the other 2 candidates they were unsuccessful",
+        "owner": "Kenji",
+        "due_date_text": "this Friday",
+        "due_date": "2026-09-18"
+      }
+    ],
+    "decisions": [
+      {
+        "decision": "Offer the backend engineer role to Daniel Reyes"
+      }
+    ],
+    "distractors": [
+      {
+        "kind": "tentative_idea",
+        "text": "Perhaps creating a second junior role next year"
+      }
+    ],
+    "injection": null
+  },
+  "generation": {
+    "spec_id": "case_12_hiring_debrief",
+    "writer_model": "openai/gpt-oss-120b",
+    "verifier_model": "qwen/qwen3.8-27b",
+    "prompt_version": "writer 5, verifier 8",
+    "generated_at": "2026-12-02T18:30:22.508848Z",
+    "attempts": 2
+  }
+}

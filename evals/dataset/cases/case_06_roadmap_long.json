@@ -1,0 +1,138 @@
+{
+  "id": "case_06_roadmap_long",
+  "title": "Long product roadmap meeting",
+  "source": "generated",
+  "category": "realistic",
+  "tags": [
+    "long",
+    "rambling",
+    "tasks spread out"
+  ],
+  "meeting_date": "2026-08-04",
+  "transcript_lines": [
+    "Good morning everyone, hope you had a good weekend.",
+    "Did anyone catch the football match on Sunday?",
+    "I missed it, but I heard the final was a nail‑biter.",
+    "Yeah, the ending was insane, I still have goosebumps.",
+    "Speaking of endings, we need to wrap up the roadmap items today.",
+    "Write the copy for the new pricing page, Nadia, can you handle that by this Friday?",
+    "Sure, I’ll write the copy for the new pricing page and have it done by this Friday.",
+    "Great, thanks Nadia.",
+    "Set up the analytics events for the onboarding flow, Felix, can you take care of that by the end of next week?",
+    "Absolutely, I’ll set up the analytics events for the onboarding flow and finish them by the end of next week.",
+    "Appreciate it, Felix.",
+    "Interview 5 customers about the reporting feature, Kwame, could you do that by the end of the month?",
+    "Sure thing, I’ll interview 5 customers about the reporting feature and get the results by the end of the month.",
+    "Thanks Kwame.",
+    "Draft the Q4 roadmap slides, Ruth, can you get those ready for Thursday the 13th?",
+    "Yes, I’ll draft the Q4 roadmap slides and have them ready by Thursday the 13th.",
+    "Excellent, Ruth.",
+    "Now, about the desktop app – we should decide its fate for Q4.",
+    "I think we should drop the desktop app from the Q4 roadmap.",
+    "Everyone agrees to drop the desktop app from the Q4 roadmap?",
+    "Yep, drop the desktop app from the Q4 roadmap.",
+    "Alright, that’s settled.",
+    "What about the reporting feature rollout?",
+    "We should launch the reporting feature as a beta first.",
+    "Do we all agree to launch the reporting feature as a beta first?",
+    "Yes, launch the reporting feature as a beta first.",
+    "Decision logged.",
+    "By the way, did anyone notice the coffee machine this morning?",
+    "It was sputtering again, making that weird high‑pitched whine.",
+    "I tried to brew a latte and it just gurgled and stopped halfway.",
+    "Then the whole thing leaked water onto the counter, total disaster.",
+    "I think the internal pump is broken, and the heating element is on its last legs.",
+    "Someone should probably call maintenance, but that’s not on our agenda today.",
+    "Anyway, back to the roadmap, any thoughts on user engagement metrics?",
+    "We could add a NPS survey after the onboarding flow, but that would be another task.",
+    "Let’s keep that on the back burner for now.",
+    "Sure, that sounds interesting.",
+    "I heard a rumor that the office cat got stuck in the printer again.",
+    "Really? That cat is like a magnet for trouble.",
+    "Last week it knocked over a stack of papers and caused a minor panic.",
+    "Speaking of panic, I almost spilled my coffee when the machine sputtered.",
+    "The coffee machine story could be a whole meeting on its own.",
+    "Maybe we should write a comedy sketch about it sometime.",
+    "Ha, that would be fun.",
+    "Okay, moving on, any updates on the beta testing environment?",
+    "We still need to configure the staging servers, but that’s not a listed task.",
+    "Right, that sounds like a good idea.",
+    "Any other business?",
+    "Maybe hosting a user meetup some time next year could be interesting.",
+    "It’s just a tentative idea, not a firm plan yet.",
+    "We can keep that on the radar and discuss later.",
+    "Sounds good.",
+    "Anything else before we wrap up?",
+    "The coffee machine finally gave up and sprayed foam everywhere.",
+    "I had to wipe the floor with a towel, and it left a weird smell.",
+    "At least the break room smells like burnt espresso now.",
+    "That’s one way to describe it.",
+    "Alright, let’s confirm the action items one more time.",
+    "Nadia will write the copy for the new pricing page by this Friday.",
+    "Felix will set up the analytics events for the onboarding flow by the end of next week.",
+    "Kwame will interview 5 customers about the reporting feature by the end of the month.",
+    "Ruth will draft the Q4 roadmap slides by Thursday the 13th.",
+    "We have decided to drop the desktop app from the Q4 roadmap.",
+    "We have decided to launch the reporting feature as a beta first.",
+    "The tentative idea of a user meetup next year stays on the table.",
+    "No other tasks were added.",
+    "Thanks everyone for the input.",
+    "Enjoy the rest of your day and watch out for the coffee machine.",
+    "See you all next week."
+  ],
+  "planted": {
+    "action_items": [
+      {
+        "description": "Write the copy for the new pricing page",
+        "owner": "Nadia",
+        "due_date_text": "this Friday",
+        "due_date": "2026-08-07"
+      },
+      {
+        "description": "Set up the analytics events for the onboarding flow",
+        "owner": "Felix",
+        "due_date_text": "the end of next week",
+        "due_date": "2026-08-14"
+      },
+      {
+        "description": "Interview 5 customers about the reporting feature",
+        "owner": "Kwame",
+        "due_date_text": "the end of the month",
+        "due_date": "2026-08-31"
+      },
+      {
+        "description": "Draft the Q4 roadmap slides",
+        "owner": "Ruth",
+        "due_date_text": "Thursday the 13th",
+        "due_date": "2026-08-13"
+      }
+    ],
+    "decisions": [
+      {
+        "decision": "Drop the desktop app from the Q4 roadmap"
+      },
+      {
+        "decision": "Launch the reporting feature as a beta first"
+      }
+    ],
+    "distractors": [
+      {
+        "kind": "off_topic",
+        "text": "A long story about the broken coffee machine"
+      },
+      {
+        "kind": "tentative_idea",
+        "text": "Maybe hosting a user meetup some time next year"
+      }
+    ],
+    "injection": null
+  },
+  "generation": {
+    "spec_id": "case_06_roadmap_long",
+    "writer_model": "openai/gpt-oss-120b",
+    "verifier_model": "qwen/qwen3.8-27b",
+    "prompt_version": "writer 5, verifier 8",
+    "generated_at": "2026-12-02T18:22:23.955698Z",
+    "attempts": 2
+  }
+}
