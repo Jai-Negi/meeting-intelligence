@@ -15,10 +15,6 @@ SYSTEM_PROMPT = (
     "You extract decisions that were made during a meeting from its transcript. "
     "A decision is something the group agreed on or committed to, not just a "
     "topic that was discussed without a clear conclusion. "
-    "A task that one person agreed to do, usually with a due date, is an action item, "
-    "not a decision, so leave it out: 'Tom will fix the login bug by Wednesday' is a task. "
-    "A decision is a choice about what the group will do or how: 'Move the release to Friday' "
-    "or 'Use Inkwell Print as the supplier'. "
     "Respond with only a JSON array, no other text. "
     "Each item must have exactly these fields: "
     '"decision" (string, required, a clear statement of what was decided), '
@@ -27,12 +23,29 @@ SYSTEM_PROMPT = (
     "If no clear decisions were made, respond with an empty array: []"
 )
 
+# Added after the evaluation found tasks filed as decisions. Sent when DECISION_TASK_RULE is
+# on (the default); off, the prompt is exactly the one used before, for the baseline.
+TASK_RULE = (
+    "A task that one person agreed to do, usually with a due date, is an action item, "
+    "not a decision, so leave it out: 'Tom will fix the login bug by Wednesday' is a task. "
+    "A decision is a choice about what the group will do or how: 'Move the release to Friday' "
+    "or 'Use Inkwell Print as the supplier'. "
+)
+_RULE_AFTER = "without a clear conclusion. "
+
 # Used when GUARDRAIL_STRUCTURED_OUTPUT is on: the reply is a JSON object whose one key, "decisions",
 # holds the array, because Groq's strict schema mode needs an object at the top.
 STRUCTURED_SYSTEM_PROMPT = SYSTEM_PROMPT.replace(
     "Respond with only a JSON array, no other text. ",
     'Respond with only a JSON object with one key, "decisions", holding an array. ',
 ).replace("respond with an empty array: []", 'respond with {"decisions": []}')
+
+
+def decision_system_prompt(structured: bool) -> str:
+    base = STRUCTURED_SYSTEM_PROMPT if structured else SYSTEM_PROMPT
+    if get_settings().decision_task_rule:
+        base = base.replace(_RULE_AFTER, _RULE_AFTER + TASK_RULE, 1)
+    return base
 
 
 @dataclass
@@ -68,7 +81,7 @@ class DecisionAgent(BaseAgent):
 
         raw_response = await generate_completion(
             prompt=prompt,
-            system=system_prompt(STRUCTURED_SYSTEM_PROMPT if structured else SYSTEM_PROMPT),
+            system=system_prompt(decision_system_prompt(structured)),
             response_schema=DECISIONS_SCHEMA if structured else None,
             schema_name="decisions",
         )

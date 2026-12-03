@@ -16,6 +16,7 @@ ALL_OFF = {
     "llm_max_output_tokens": 0,
     "llm_reasoning_effort": "",
     "llm_temperature": "",
+    "decision_task_rule": False,
 }
 
 
@@ -247,12 +248,32 @@ def test_the_budget_is_a_permanent_error_so_agents_do_not_retry_it():
     assert issubclass(llm_tool.TokenBudgetExceeded, llm_tool.LLMPermanentError)
 
 
-def test_the_decision_prompt_tells_tasks_and_decisions_apart():
-    prompt = decision_agent.SYSTEM_PROMPT
+def test_the_decision_prompt_tells_tasks_and_decisions_apart(monkeypatch):
+    _set(monkeypatch, decision_task_rule=True)
 
-    assert "is an action item, not a decision, so leave it out" in prompt
-    assert "'Tom will fix the login bug by Wednesday' is a task" in prompt
-    assert "'Move the release to Friday'" in prompt
+    for structured in (False, True):
+        prompt = decision_agent.decision_system_prompt(structured)
+        assert "without a clear conclusion. A task that one person agreed to do" in prompt
+        assert "'Tom will fix the login bug by Wednesday' is a task" in prompt
+        assert "'Move the release to Friday'" in prompt
+
+
+def test_with_the_task_rule_off_the_decision_prompt_is_the_old_one(monkeypatch):
+    _set(monkeypatch, decision_task_rule=False)
+
+    assert decision_agent.decision_system_prompt(False) == decision_agent.SYSTEM_PROMPT
+    assert decision_agent.decision_system_prompt(True) == decision_agent.STRUCTURED_SYSTEM_PROMPT
+    assert "action item" not in decision_agent.SYSTEM_PROMPT
+
+
+def test_the_decision_agent_sends_the_task_rule_when_it_is_on(monkeypatch):
+    _set(monkeypatch, **{**ALL_OFF, "decision_task_rule": True})
+    recorder = _Recorder("[]")
+    monkeypatch.setattr(decision_agent, "generate_completion", recorder)
+
+    asyncio.run(decision_agent.DecisionAgent().run(transcript_text="Hello."))
+
+    assert decision_agent.TASK_RULE in recorder.calls[0]["system"]
 
 
 def test_a_set_temperature_is_sent_and_an_empty_one_is_not(monkeypatch):
