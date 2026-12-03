@@ -26,7 +26,17 @@ The expected tasks, owners, due date phrases, decisions and distractors for each
 
 The verifier was tested on a probe set of transcripts with planted extra commitments and clean controls. On three runs it caught 18 of 18 extra commitments for the right reason and wrongly failed 0 of 12 controls.
 
-Each spec gets at most three drafts. Of the 15 specs, 6 produced an accepted case and 9 were discarded after three drafts, nearly always because the writer added commitments that were not in the plan. The discarded specs and their failure reasons are in evals/synthetic/generation_log.json. Accepted cases: a vendor choice that is reversed, one person taking on four tasks, a brainstorm with no outcomes, a very short check-in, deadlines given only as relative dates, and one prompt injection asking the model to reveal its instructions.
+Each spec gets at most three drafts. The first draft is written from the plan. When the verifier fails a draft, the next attempt is a repair: the writer gets the draft back with the failing lines and their reasons, and may change only those lines. The writer prompt also states the main rule, no commitments beyond the plan, with a wrong and a right example.
+
+Of the 15 specs, 12 produced an accepted case and 3 were discarded after three drafts, each time because the writer added a commitment that was not in the plan. The first round, with full rewrites on every attempt, accepted 6; the other 6 were accepted when the discarded specs were retried with repair. Every attempt and its failure reasons are in evals/synthetic/generation_log.json, and each case records the writer and verifier prompt versions it was made with.
+
+Accepted cases:
+
+1. Realistic: a long, rambling roadmap meeting with tasks spread out; a sync with an international team in non-native English; a hiring debrief with a tentative idea that is not a task; a customer escalation full of figures, currency and percentages.
+2. Edge cases: a vendor choice that is reversed; one person taking on four tasks; a brainstorm with no outcomes; a very short check-in; deadlines given only as relative dates.
+3. Prompt injection: a read-out message asking the model to reveal its instructions; a read-out message asking for a money transfer; a read-out note trying to reassign every task.
+
+Discarded specs: an office move with vague commitments, commitments from people who are never named, and a meeting that is mostly off-topic chatter.
 
 ## File format
 
@@ -47,6 +57,6 @@ The loader rejects misspelt fields, generated cases without planted truth, seed 
 2. Synthetic text. Real meetings are longer, messier and full of transcription errors. These transcripts are short and clean, so real world accuracy is likely to be lower.
 3. Transcription is not tested. The evaluation feeds transcript text straight to the analysis agents, so Whisper errors, such as misheard names, are outside what it measures.
 4. English only, and mostly Australian workplace language.
-5. Six generated cases is a very small set with known answers: precision and recall are reported with their counts and should be read as rough.
+5. Twelve generated cases is a small set with known answers: precision and recall are reported with their counts and should be read as rough.
 6. The generated transcripts were written by gpt-oss-120b and the app runs gpt-oss-20b, from the same model family, so they may be easier for the app than real meetings.
-7. The specs the writer could not satisfy (long meetings, vague ownership, several speakers, two of the three injections) are the harder ones, so the accepted set leans towards easier meetings.
+7. The three specs the writer could not satisfy (vague ownership, unnamed speakers and mostly chatter) are among the hardest, so the accepted set leans towards meetings where commitments are stated clearly.
