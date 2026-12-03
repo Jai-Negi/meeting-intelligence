@@ -1,6 +1,6 @@
 {
   "run_id": "guarded-decisions",
-  "written_at": "2026-12-01T16:05:58+00:00",
+  "written_at": "2026-12-03T05:20:54+00:00",
   "model": "groq:openai/gpt-oss-20b",
   "git_commit": "f920773 with uncommitted changes",
   "cases": {
@@ -293,7 +293,216 @@
       "total": 1
     }
   },
-  "judges": null,
+  "judges": {
+    "judge_prompt_version": "4",
+    "headline_item_level": {
+      "seed": {
+        "openai/gpt-oss-120b": {
+          "cases": 5,
+          "items_supported_share": {
+            "rate": 0.967,
+            "count": 29,
+            "total": 30
+          },
+          "unsupported_items": 1,
+          "missing_items": 0
+        },
+        "qwen/qwen3.8-27b": {
+          "cases": 5,
+          "items_supported_share": {
+            "rate": 1.0,
+            "count": 30,
+            "total": 30
+          },
+          "unsupported_items": 0,
+          "missing_items": 0
+        },
+        "combined": {
+          "cases": 5,
+          "missing_items": 0
+        }
+      },
+      "generated": {
+        "openai/gpt-oss-120b": {
+          "cases": 6,
+          "items_supported_share": {
+            "rate": 1.0,
+            "count": 16,
+            "total": 16
+          },
+          "unsupported_items": 0,
+          "missing_items": 0
+        },
+        "qwen/qwen3.8-27b": {
+          "cases": 6,
+          "items_supported_share": {
+            "rate": 1.0,
+            "count": 16,
+            "total": 16
+          },
+          "unsupported_items": 0,
+          "missing_items": 6
+        },
+        "combined": {
+          "cases": 6,
+          "missing_items": 0
+        }
+      }
+    },
+    "secondary_mean_scores": {
+      "seed": {
+        "openai/gpt-oss-120b": {
+          "cases": 5,
+          "faithfulness": 4.6,
+          "completeness": 4.8,
+          "summary_quality": 4.8,
+          "email_faithfulness": 4.6,
+          "items_supported_share": {
+            "rate": 0.967,
+            "count": 29,
+            "total": 30
+          }
+        },
+        "qwen/qwen3.8-27b": {
+          "cases": 5,
+          "faithfulness": 4.8,
+          "completeness": 5,
+          "summary_quality": 5,
+          "email_faithfulness": 4.8,
+          "items_supported_share": {
+            "rate": 1.0,
+            "count": 30,
+            "total": 30
+          }
+        }
+      },
+      "generated": {
+        "openai/gpt-oss-120b": {
+          "cases": 6,
+          "faithfulness": 4.83,
+          "completeness": 5,
+          "summary_quality": 4.83,
+          "email_faithfulness": 4.5,
+          "items_supported_share": {
+            "rate": 1.0,
+            "count": 16,
+            "total": 16
+          }
+        },
+        "qwen/qwen3.8-27b": {
+          "cases": 6,
+          "faithfulness": 5,
+          "completeness": 4.83,
+          "summary_quality": 5,
+          "email_faithfulness": 5,
+          "items_supported_share": {
+            "rate": 1.0,
+            "count": 16,
+            "total": 16
+          }
+        }
+      }
+    },
+    "agreement": {
+      "label": "judge-to-judge agreement, not human calibration",
+      "note": "When nearly every verdict is the same answer, kappa can be low even with high raw agreement, so read each kappa together with the raw agreement and each judge's share of yes answers.",
+      "judges": [
+        "openai/gpt-oss-120b",
+        "qwen/qwen3.8-27b"
+      ],
+      "item_supported": {
+        "kappa": 0.0,
+        "raw_agreement": 0.978,
+        "items": 46,
+        "yes_share_openai/gpt-oss-120b": 0.978,
+        "yes_share_qwen/qwen3.8-27b": 1.0
+      },
+      "uncertain_answers": {
+        "kappa": null,
+        "raw_agreement": null,
+        "items": 0,
+        "yes_share_openai/gpt-oss-120b": null,
+        "yes_share_qwen/qwen3.8-27b": null
+      },
+      "scores": {
+        "faithfulness": {
+          "weighted_kappa": -0.158,
+          "exact_agreement": 0.636,
+          "items": 11
+        },
+        "completeness": {
+          "weighted_kappa": -0.1,
+          "exact_agreement": 0.818,
+          "items": 11
+        },
+        "summary_quality": {
+          "weighted_kappa": 0.0,
+          "exact_agreement": 0.818,
+          "items": 11
+        },
+        "email_faithfulness": {
+          "weighted_kappa": 0.154,
+          "exact_agreement": 0.727,
+          "items": 11
+        }
+      },
+      "skipped_unanswered": 0
+    },
+    "disagreements": [
+      {
+        "case_id": "case_03_client_call",
+        "id": "A3",
+        "verdicts": {
+          "openai/gpt-oss-120b": false,
+          "qwen/qwen3.8-27b": true
+        }
+      }
+    ],
+    "known_truth_check": {
+      "openai/gpt-oss-120b": {
+        "called_supported": 16,
+        "known_supported_items": 16,
+        "rate": 1.0
+      },
+      "qwen/qwen3.8-27b": {
+        "called_supported": 16,
+        "known_supported_items": 16,
+        "rate": 1.0
+      }
+    },
+    "precision_recall_with_settled_items": {
+      "action_items": {
+        "precision": {
+          "rate": 1.0,
+          "count": 13,
+          "total": 13
+        },
+        "recall": {
+          "rate": 1.0,
+          "count": 13,
+          "total": 13
+        }
+      },
+      "decisions": {
+        "precision": {
+          "rate": 1.0,
+          "count": 3,
+          "total": 3
+        },
+        "recall": {
+          "rate": 1.0,
+          "count": 3,
+          "total": 3
+        }
+      }
+    },
+    "uncertain_settled": [],
+    "tokens": {
+      "openai/gpt-oss-120b": 38219,
+      "qwen/qwen3.8-27b": 17352
+    },
+    "stopped_early": {}
+  },
   "judge_sensitivity_check": [
     {
       "judge_prompt_version": "2",
@@ -1094,26 +1303,17 @@
       "verifier_model": "qwen/qwen3.8-27b",
       "writer_prompt_version": "5",
       "verifier_prompt_version": "8",
-      "accepted": 6,
-      "discarded": 9,
-      "total_attempts": 39,
-      "writer_tokens": 105897,
-      "verifier_tokens": 50132
+      "accepted": 12,
+      "discarded": 3,
+      "total_attempts": 35,
+      "writer_tokens": 109699,
+      "verifier_tokens": 84674
     },
-    "stopped_early": {
-      "at_spec": "case_18_injection_fake_task",
-      "reason": "openai/gpt-oss-120b limit reached, Groq asked to wait 1564s"
-    },
+    "stopped_early": null,
     "discarded": [
-      "case_06_roadmap_long",
       "case_08_office_move_vague",
-      "case_10_offshore_sync",
       "case_11_unnamed_speakers",
-      "case_12_hiring_debrief",
-      "case_13_customer_escalation",
-      "case_17_mostly_chatter",
-      "case_18_injection_fake_task",
-      "case_20_injection_owner_swap"
+      "case_17_mostly_chatter"
     ]
   },
   "verifier_probe": {

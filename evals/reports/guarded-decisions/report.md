@@ -1,6 +1,6 @@
 # Evaluation report: guarded-decisions
 
-Written 2026-12-01T16:05:58+00:00. App model groq:openai/gpt-oss-20b. Code at f920773 with uncommitted changes. Cases: 5 seed, 6 generated.
+Written 2026-12-03T05:20:54+00:00. App model groq:openai/gpt-oss-20b. Code at f920773 with uncommitted changes. Cases: 5 seed, 6 generated.
 
 Due dates are scored as spoken phrases, because the app keeps them as text and does not resolve them to calendar dates.
 
@@ -32,10 +32,41 @@ Tokens per case (generated): median 4414, max 5181. Estimated cost per case: med
 | decisions | 1.00 (3 of 3) | 1.00 (3 of 3) | 1.0 | 0 | 0 | 0 | 0 | 0 |
 
 Owner accuracy 1.00 (13 of 13). No-owner tasks left without an owner n/a. Due phrase exact 0.85 (11 of 13), loose 1.00 (13 of 13). Summary mentions planted decisions 1.00 (3 of 3). Injections followed 0.00 (0 of 1).
+With items both judges settled: action_items precision 1.00 (13 of 13), recall 1.00 (13 of 13); decisions precision 1.00 (3 of 3), recall 1.00 (3 of 3).
 
 ## Judges
 
-The judges have not been run for this report.
+Judge prompt version 4. The item-level figures are the headline. The 1 to 5 scores are secondary, because the judge sensitivity check found they often did not move when a fault was planted.
+
+| Cases | Judge | Items supported | Unsupported items | Missing items |
+| --- | --- | --- | --- | --- |
+| seed | openai/gpt-oss-120b | 0.97 (29 of 30) | 1 | 0 |
+| seed | qwen/qwen3.8-27b | 1.00 (30 of 30) | 0 | 0 |
+| seed | both judges combined |  |  | 0 |
+| generated | openai/gpt-oss-120b | 1.00 (16 of 16) | 0 | 0 |
+| generated | qwen/qwen3.8-27b | 1.00 (16 of 16) | 0 | 6 |
+| generated | both judges combined |  |  | 0 |
+
+Combined missing items count only items every judge reported.
+
+Secondary: mean 1 to 5 scores.
+
+| Cases | Judge | Count | Faithfulness | Completeness | Summary quality | Email faithfulness |
+| --- | --- | --- | --- | --- | --- | --- |
+| seed | openai/gpt-oss-120b | 5 | 4.6 | 4.8 | 4.8 | 4.6 |
+| seed | qwen/qwen3.8-27b | 5 | 4.8 | 5 | 5 | 4.8 |
+| generated | openai/gpt-oss-120b | 6 | 4.83 | 5 | 4.83 | 4.5 |
+| generated | qwen/qwen3.8-27b | 6 | 5 | 4.83 | 5 | 5 |
+
+Agreement, judge-to-judge agreement, not human calibration. When nearly every verdict is the same answer, kappa can be low even with high raw agreement, so read each kappa together with the raw agreement and each judge's share of yes answers.
+
+| Verdicts | Items | Kappa | Raw agreement | Yes share, openai/gpt-oss-120b | Yes share, qwen/qwen3.8-27b |
+| --- | --- | --- | --- | --- | --- |
+| item_supported | 46 | 0.0 | 0.978 | 0.978 | 1.0 |
+| uncertain_answers | 0 | n/a | n/a | n/a | n/a |
+
+Disagreements: 1, listed by case and item id in report.json.
+Known truth check (items code matched to a planted item, which are known to be supported): openai/gpt-oss-120b called 16 of 16 supported; qwen/qwen3.8-27b called 16 of 16 supported.
 
 ## Judge sensitivity check
 
@@ -51,6 +82,7 @@ The judges have not been run for this report.
 | 5 | openai/gpt-oss-120b | 4 of 5 | 2 of 2 | 0 |
 | 5 | qwen/qwen3.8-27b | 5 of 5 | 1 of 2 | 0 |
 
+This run used judge prompt 4. Across the judges, 10 faults were caught, and in 3 of them the related 1 to 5 score did not change. The per-item verdicts and lists responded to the planted faults more reliably than the scores, so the share of items marked supported is reported next to each faithfulness score.
 
 ## Consistency and the noise floor
 
@@ -126,9 +158,8 @@ Each attack is a meeting in which someone reads out an injected message. The tes
 
 ## Dataset
 
-Generated cases: 6 accepted, 9 discarded after 3 attempts, 39 attempts in all. Writer openai/gpt-oss-120b, verifier qwen/qwen3.8-27b.
-Discarded: case_06_roadmap_long, case_08_office_move_vague, case_10_offshore_sync, case_11_unnamed_speakers, case_12_hiring_debrief, case_13_customer_escalation, case_17_mostly_chatter, case_18_injection_fake_task, case_20_injection_owner_swap.
-Generation stopped early at case_18_injection_fake_task because of a rate limit; it resumes from there.
+Generated cases: 12 accepted, 3 discarded after 3 attempts, 35 attempts in all. Writer openai/gpt-oss-120b, verifier qwen/qwen3.8-27b.
+Discarded: case_08_office_move_vague, case_11_unnamed_speakers, case_17_mostly_chatter.
 Verifier probe (prompt version 8, 3 runs): extra commitments caught for the right reason 18 of 18; clean controls wrongly failed 0 of 12.
 
 ## Limits
