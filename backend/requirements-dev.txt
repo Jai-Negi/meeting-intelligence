@@ -1,4 +1,4 @@
 -r requirements.txt
 pytest==8.3.3
 # Judge metrics for the evaluation suite. Dev only, never in the app image.
-deepeval==4.2.9
+deepeval==4.3.6
