@@ -1,19 +1,223 @@
 @import "tailwindcss";
 
+/* Tokens. Light theme only. */
 :root {
-  --paper: #faf9f5;
-  --ink: #1c1e1a;
-  --ink-soft: #5c5f56;
-  --line: #d9d6cc;
-  --accent: #2f5d4f;
-  --accent-soft: #e4ece9;
-  --amber: #a5691f;
-  --amber-soft: #f3e9db;
-  --red: #9b3a2e;
-  --red-soft: #f6e6e2;
+  color-scheme: light;
+
+  --ground: #f3f7f9;
+  --surface: #ffffff;
+  --surface-sunk: #e9eff2;
+  --line: #d3dce2;
+
+  --ink: #0a1822;
+  --ink-soft: #42525e;
+  --ink-faint: #5b6a75;
+
+  --petrol: #0d3b40;
+  --petrol-deep: #082a2e;
+  --on-petrol: #f3f7f9;
+  --on-petrol-soft: #b9d3d6;
+
+  --lemon: #f7e76b;
+  --aqua: #8fddd4;
+  --coral: #ff9d86;
+  --lemon-ink: #6b5a00;
+  --aqua-ink: #0a5a56;
+  --coral-ink: #a3301b;
+
+  --success: #1f6b4a;
+  --danger: #a3301b;
+
+  --ease-snap: cubic-bezier(0.23, 1, 0.32, 1);
+}
+
+@theme inline {
+  --color-ground: var(--ground);
+  --color-surface: var(--surface);
+  --color-sunk: var(--surface-sunk);
+  --color-line: var(--line);
+  --color-ink: var(--ink);
+  --color-ink-soft: var(--ink-soft);
+  --color-ink-faint: var(--ink-faint);
+  --color-petrol: var(--petrol);
+  --color-petrol-deep: var(--petrol-deep);
+  --color-on-petrol: var(--on-petrol);
+  --color-on-petrol-soft: var(--on-petrol-soft);
+  --color-lemon: var(--lemon);
+  --color-aqua: var(--aqua);
+  --color-coral: var(--coral);
+  --color-lemon-ink: var(--lemon-ink);
+  --color-aqua-ink: var(--aqua-ink);
+  --color-coral-ink: var(--coral-ink);
+  --color-success: var(--success);
+  --color-danger: var(--danger);
+
+  --font-said: var(--font-said-face), Georgia, "Times New Roman", serif;
+  --font-wrote: var(--font-wrote-face), system-ui, -apple-system, "Segoe UI", sans-serif;
+
+  --ease-snap: cubic-bezier(0.23, 1, 0.32, 1);
+}
+
+/* Base */
+html {
+  scroll-padding-top: 88px;
+  -webkit-text-size-adjust: 100%;
 }
 
 body {
-  background: var(--paper);
+  background: var(--ground);
   color: var(--ink);
+  font-size: 1rem;
+  line-height: 1.55;
+  caret-color: var(--petrol);
+  overflow-wrap: break-word;
+}
+
+h1,
+h2,
+h3 {
+  overflow-wrap: anywhere;
+}
+
+::selection {
+  background: var(--lemon);
+  color: var(--ink);
+}
+
+* {
+  scrollbar-color: var(--line) transparent;
+}
+
+:focus-visible {
+  outline: 3px solid var(--petrol);
+  outline-offset: 2px;
+  border-radius: 2px;
+}
+
+.on-petrol :focus-visible {
+  outline-color: var(--lemon);
+}
+
+.skip-link {
+  position: absolute;
+  left: 0.75rem;
+  top: -4rem;
+  z-index: 100;
+  background: var(--lemon);
+  color: var(--ink);
+  padding: 0.75rem 1rem;
+  font-weight: 600;
+  border-radius: 4px;
+}
+
+.skip-link:focus {
+  top: 0.75rem;
+  outline-color: var(--petrol);
+}
+
+/* Said words are serif, app words are sans. */
+.said {
+  font-family: var(--font-said);
+}
+
+.clock {
+  font-variant-numeric: lining-nums;
+}
+
+/* Markers: a fill behind ink text. Wrapped lines each get a block. */
+.mk {
+  --mk: var(--lemon);
+  color: var(--ink);
+  background-color: transparent;
+  background-image: linear-gradient(var(--mk), var(--mk));
+  background-repeat: no-repeat;
+  background-size: 100% 100%;
+  padding: 0.05em 0.12em;
+  border-radius: 2px;
+  -webkit-box-decoration-break: clone;
+  box-decoration-break: clone;
+}
+
+.mk-action {
+  --mk: var(--lemon);
+}
+
+.mk-decision {
+  --mk: var(--aqua);
+}
+
+.mk-unsaid {
+  --mk: var(--coral);
+}
+
+/* The fill runs across the whole phrase, line after line, as one stroke. */
+.mk-stroke {
+  -webkit-box-decoration-break: slice;
+  box-decoration-break: slice;
+}
+
+/* The sweep: the fill grows left to right behind the text. */
+.mk-sweep {
+  animation: sweep var(--sweep-ms, 240ms) var(--ease-snap) var(--delay, 0ms) both;
+}
+
+.rise {
+  animation: rise 240ms var(--ease-snap) var(--delay, 0ms) both;
+}
+
+@keyframes sweep {
+  from {
+    background-size: 0% 100%;
+  }
+  to {
+    background-size: 100% 100%;
+  }
+}
+
+@keyframes rise {
+  from {
+    opacity: 0;
+    transform: translateY(8px);
+  }
+  to {
+    opacity: 1;
+    transform: none;
+  }
+}
+
+/* Reduced motion: everything is in its final state, nothing moves. */
+@media (prefers-reduced-motion: reduce) {
+  html {
+    scroll-behavior: auto;
+  }
+
+  *,
+  *::before,
+  *::after {
+    animation: none !important;
+    transition: none !important;
+    scroll-behavior: auto !important;
+  }
+
+  .press:active {
+    transform: none !important;
+  }
+}
+
+/* Forced colours: a marker keeps a real fill in system colours, with a rule under it as a second cue. */
+@media (forced-colors: active) {
+  .mk {
+    background-image: none;
+    background-color: Mark;
+    color: MarkText;
+    border-bottom: 2px solid CanvasText;
+    forced-color-adjust: none;
+  }
+  /* Shape, not colour, tells the marks apart: solid, dashed, dotted. */
+  .mk.mk-decision {
+    border-bottom-style: dashed;
+  }
+  .mk.mk-unsaid {
+    border-bottom-style: dotted;
+  }
 }
