@@ -1,0 +1,754 @@
+/* The app: upload, library and the meeting desk. Everything here is prefixed a-. */
+
+.a-clamp {
+  display: -webkit-box;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 2;
+  line-clamp: 2;
+  overflow: hidden;
+  overflow-wrap: anywhere;
+}
+
+h1.a-clamp {
+  -webkit-line-clamp: 3;
+  line-clamp: 3;
+}
+
+.a-nav[aria-current="page"] {
+  color: var(--on-petrol);
+  box-shadow: inset 0 -4px 0 var(--lemon);
+}
+
+@media (hover: hover) {
+  .a-nav:hover {
+    color: var(--on-petrol);
+  }
+}
+
+.a-input {
+  min-height: 2.75rem;
+  border: 1px solid #6c7c87;
+  border-radius: 4px;
+  background: var(--surface);
+  padding: 0.5rem 0.75rem;
+  font: inherit;
+  color: var(--ink);
+}
+
+/* Toast */
+.a-toast {
+  opacity: 0;
+  transform: translateY(6px);
+  transition:
+    opacity 200ms var(--ease-snap),
+    transform 200ms var(--ease-snap);
+}
+
+.a-toast.is-on {
+  opacity: 1;
+  transform: none;
+}
+
+/* Upload panel */
+.a-panel {
+  display: grid;
+  gap: 1.5rem 2.5rem;
+  align-items: center;
+  border: 3px solid transparent;
+  border-radius: 4px;
+  background: var(--petrol);
+  color: var(--on-petrol);
+  padding: 1.5rem;
+  min-height: 12.5rem;
+  transition: background-color 200ms var(--ease-snap), border-color 200ms var(--ease-snap);
+}
+
+@media (min-width: 720px) {
+  .a-panel {
+    grid-template-columns: minmax(0, 1fr) minmax(12rem, 20rem);
+    padding: 2rem 2rem 2rem 2.25rem;
+  }
+}
+
+.a-panel[data-over] {
+  background: var(--petrol-deep);
+  border-color: var(--lemon);
+}
+
+.a-bars {
+  height: 5.5rem;
+}
+
+@media (min-width: 720px) {
+  .a-bars {
+    height: 7.5rem;
+  }
+}
+
+.a-bar {
+  transition: fill 240ms var(--ease-snap), fill-opacity 240ms var(--ease-snap);
+}
+
+.a-saving {
+  animation: a-pulse 1.2s ease-in-out infinite;
+}
+
+.a-wait span {
+  position: relative;
+}
+
+.a-wait span::after {
+  content: "";
+  position: absolute;
+  inset: auto -0.1em -0.14em -0.1em;
+  height: 0.12em;
+  background: var(--petrol);
+  animation: a-pulse 1.6s ease-in-out infinite;
+}
+
+.a-wait {
+  isolation: isolate;
+}
+
+.a-dot {
+  animation: a-pulse 1.2s ease-in-out infinite;
+}
+
+.a-dot-2 {
+  animation-delay: 150ms;
+}
+
+.a-dot-3 {
+  animation-delay: 300ms;
+}
+
+@keyframes a-pulse {
+  0%,
+  100% {
+    opacity: 0.5;
+  }
+  50% {
+    opacity: 1;
+  }
+}
+
+/* Library */
+.a-row {
+  position: relative;
+  display: grid;
+  gap: 0.25rem 1rem;
+  padding: 0.5rem 0.75rem;
+}
+
+.a-row + .a-row {
+  border-top: 1px solid var(--line);
+}
+
+@media (min-width: 720px) {
+  .a-row {
+    grid-template-columns: minmax(0, 1fr) auto;
+    align-items: center;
+  }
+}
+
+.a-stretch::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+}
+
+@media (hover: hover) {
+  .a-row:hover {
+    background: var(--surface-sunk);
+  }
+}
+
+/* Dialog */
+.a-dialog {
+  margin: auto;
+  width: calc(100% - 2rem);
+  max-width: 30rem;
+  border: 1px solid var(--line);
+  border-radius: 4px;
+  background: var(--surface);
+  color: var(--ink);
+  padding: 0;
+  opacity: 0;
+  transform: translateY(6px);
+  transition:
+    opacity 200ms var(--ease-snap),
+    transform 200ms var(--ease-snap),
+    overlay 200ms allow-discrete,
+    display 200ms allow-discrete;
+}
+
+.a-dialog[open] {
+  opacity: 1;
+  transform: none;
+}
+
+.a-dialog::backdrop {
+  background: rgba(10, 24, 34, 0.5);
+  opacity: 0;
+  transition:
+    opacity 200ms var(--ease-snap),
+    overlay 200ms allow-discrete,
+    display 200ms allow-discrete;
+}
+
+.a-dialog[open]::backdrop {
+  opacity: 1;
+}
+
+@starting-style {
+  .a-dialog[open] {
+    opacity: 0;
+    transform: translateY(6px);
+  }
+
+  .a-dialog[open]::backdrop {
+    opacity: 0;
+  }
+}
+
+/* The desk: results left, transcript right. One column below 1024px. */
+.a-desk {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 0 3rem;
+}
+
+@media (min-width: 1024px) {
+  .a-desk {
+    grid-template-columns: minmax(0, 1fr) minmax(24rem, 35rem);
+    align-items: start;
+  }
+
+  .a-side {
+    position: sticky;
+    top: 1rem;
+    height: calc(100dvh - 6rem);
+  }
+
+  .a-side .a-pane {
+    height: 100%;
+  }
+}
+
+@media (max-width: 1023.98px) {
+  .a-desk[data-view="results"] .a-side,
+  .a-desk[data-view="transcript"] .a-results {
+    display: none;
+  }
+
+  .a-back {
+    position: sticky;
+    top: 0;
+    z-index: 20;
+    padding: 0.25rem 0;
+    background: var(--ground);
+    box-shadow: 0 1px 0 var(--line);
+    margin-bottom: 0.75rem;
+  }
+}
+
+.a-split {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 2rem 3rem;
+}
+
+@media (min-width: 1024px) {
+  .a-split {
+    grid-template-columns: minmax(0, 1fr) minmax(24rem, 35rem);
+    align-items: start;
+  }
+}
+
+.a-split-pane .a-pane {
+  height: min(72dvh, 760px);
+}
+
+/* Section links */
+.a-nav-bar {
+  position: sticky;
+  top: 0;
+  z-index: 20;
+  background: var(--ground);
+  box-shadow: 0 1px 0 var(--line);
+  margin-bottom: 0.5rem;
+}
+
+.a-strip {
+  display: flex;
+  gap: 0.25rem;
+  overflow-x: auto;
+  scroll-snap-type: x proximity;
+  scrollbar-width: none;
+}
+
+.a-strip > li {
+  flex: none;
+  scroll-snap-align: start;
+}
+
+.a-chip {
+  display: inline-flex;
+  min-height: 2.75rem;
+  align-items: center;
+  gap: 0.4rem;
+  padding: 0 0.75rem;
+  font-size: 0.9375rem;
+  font-weight: 600;
+  color: var(--ink-soft);
+}
+
+.a-chip[aria-current="location"] {
+  color: var(--ink);
+  box-shadow: inset 0 -3px 0 var(--petrol);
+}
+
+.a-chip-n {
+  font-size: 0.8125rem;
+  font-weight: 500;
+}
+
+/* Results */
+.a-section {
+  padding: 1.75rem 0 2rem;
+  border-top: 1px solid var(--line);
+}
+
+#summary {
+  border-top: 0;
+}
+
+.a-item {
+  padding: 1rem 0;
+}
+
+.a-item + .a-item,
+.a-timeline > li + li {
+  border-top: 1px solid var(--line);
+}
+
+/* Lines up with the description column: the 1.25rem icon column plus the 1rem gap. */
+.a-source {
+  margin-top: 0.25rem;
+  margin-left: 2.25rem;
+}
+
+/* Transcript */
+.a-pane {
+  display: flex;
+  flex-direction: column;
+  min-height: 0;
+  border: 1px solid var(--line);
+  border-radius: 4px;
+  background: var(--surface);
+}
+
+.a-pane-head {
+  padding: 0.75rem 1rem;
+  border-bottom: 1px solid var(--line);
+}
+
+.a-pane-scroll {
+  flex: 1;
+  min-height: 0;
+  overflow-y: auto;
+  padding: 0.75rem 1rem 1.5rem;
+}
+
+@media (max-width: 1023.98px) {
+  .a-desk .a-pane-scroll {
+    overflow: visible;
+  }
+}
+
+.a-seg {
+  display: grid;
+  grid-template-columns: 3.5rem minmax(0, 1fr);
+  column-gap: 0.75rem;
+  max-width: 62ch;
+  padding: 0.25rem 0;
+  font-size: 1.0625rem;
+  line-height: 1.7;
+}
+
+.a-seg-hit {
+  border-left: 4px solid var(--ink);
+  padding-left: 0.5rem;
+  margin-left: -0.75rem;
+}
+
+.a-seg-bare {
+  display: block;
+}
+
+.a-seg-time {
+  padding-top: 0.4em;
+  font-size: 0.8125rem;
+  font-weight: 500;
+  color: var(--ink-faint);
+}
+
+@media (max-width: 360px) {
+  .a-seg {
+    grid-template-columns: minmax(0, 1fr);
+  }
+
+  .a-seg-time {
+    padding-top: 0;
+  }
+}
+
+.a-long .a-seg {
+  content-visibility: auto;
+  contain-intrinsic-size: auto 80px;
+}
+
+.a-find {
+  text-decoration: underline;
+  text-decoration-color: var(--petrol);
+  text-decoration-thickness: 2px;
+  text-underline-offset: 3px;
+}
+
+.a-find[data-active="true"] {
+  text-decoration-thickness: 5px;
+  text-decoration-color: var(--ink);
+}
+
+.mk-jump {
+  --mk: #cfdde2;
+}
+
+/* Headings and the main area take focus on route change, but are not controls. */
+#main [tabindex="-1"]:focus,
+#main [tabindex="-1"]:focus-visible {
+  outline: none;
+}
+
+/* Waiting transcript: ruled lines, no words, a very slow pulse. */
+.a-rule {
+  height: 2.125rem;
+  border-bottom: 1px solid var(--line);
+  animation: a-pulse 2.4s ease-in-out infinite;
+}
+
+.a-ruled {
+  overflow: hidden;
+}
+
+/* Lines arriving: once, and only the first screenful. */
+.a-enter .a-seg:nth-child(-n + 16) {
+  animation: rise 240ms var(--ease-snap) both;
+}
+
+.a-split-pane .a-enter {
+  height: min(72dvh, 760px);
+}
+
+/* Results rows: the marker fills only when asked, and the transcript line matches. */
+.mk-rest {
+  background-size: 0% 100%;
+  transition: background-size 240ms var(--ease-snap);
+}
+
+.a-item:focus-within .mk-rest,
+.a-item[data-selected] .mk-rest {
+  background-size: 100% 100%;
+}
+
+@media (hover: hover) {
+  .a-item:hover .mk-rest {
+    background-size: 100% 100%;
+  }
+}
+
+.mk-flash {
+  animation: a-flash 1100ms var(--ease-snap) var(--delay, 0ms) both;
+}
+
+@keyframes a-flash {
+  0% {
+    background-size: 0% 100%;
+    background-position: left;
+  }
+  25% {
+    background-size: 100% 100%;
+    background-position: left;
+  }
+  70% {
+    background-size: 100% 100%;
+    background-position: left;
+  }
+  71% {
+    background-size: 100% 100%;
+    background-position: right;
+  }
+  100% {
+    background-size: 0% 100%;
+    background-position: right;
+  }
+}
+
+.a-src {
+  display: inline-flex;
+  min-height: 2.75rem;
+  align-items: center;
+  border: 1px solid #6c7c87;
+  border-radius: 4px;
+  background: var(--surface);
+  padding: 0 0.75rem;
+  font-size: 0.875rem;
+  font-weight: 600;
+  white-space: nowrap;
+  transition: transform 120ms var(--ease-snap), background-color 200ms var(--ease-snap);
+}
+
+.a-src[aria-pressed="true"] {
+  background: var(--petrol);
+  border-color: var(--petrol);
+  color: var(--on-petrol);
+}
+
+@media (hover: hover) {
+  .a-src:hover {
+    background: var(--surface-sunk);
+  }
+
+  .a-src[aria-pressed="true"]:hover {
+    background: var(--petrol-deep);
+  }
+}
+
+.a-item {
+  cursor: default;
+}
+
+/* Timeline rail: time, a dot on a line, then the words. */
+.a-timeline {
+  margin-left: 0.25rem;
+}
+
+.a-tl {
+  position: relative;
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  padding-left: 1.5rem;
+  border-left: 2px solid var(--line);
+}
+
+.a-tl::before {
+  z-index: 1;
+  content: "";
+  position: absolute;
+  left: -0.4375rem;
+  top: 0.75rem;
+  width: 0.75rem;
+  height: 0.75rem;
+  border-radius: 1px;
+  background: var(--petrol);
+}
+
+.a-tl-time {
+  font-size: 0.9375rem;
+  padding-top: 0.5rem;
+  min-height: 0;
+}
+
+@media (min-width: 640px) {
+  .a-tl {
+    grid-template-columns: 11rem minmax(0, 1fr);
+    padding-left: 0;
+    border-left: 0;
+  }
+
+  .a-tl::before {
+    left: 11.5rem;
+  }
+
+  .a-tl::after {
+    content: "";
+    position: absolute;
+    left: 11.9rem;
+    top: 0;
+    bottom: 0;
+    border-left: 2px solid var(--line);
+  }
+
+  .a-tl > :last-child {
+    padding-left: 2.25rem;
+    padding-top: 0.5rem;
+  }
+
+  .a-tl-time {
+    text-align: right;
+    padding-right: 0;
+  }
+
+  .a-tl-time + div {
+    margin-left: 0;
+  }
+}
+
+/* The email draft laid out as a sheet: subject row, body, and actions that stay in reach. */
+.a-sheet {
+  border: 1px solid #6c7c87;
+  border-radius: 4px;
+  background: var(--surface);
+}
+
+.a-sheet-subject {
+  display: flex;
+  align-items: baseline;
+  gap: 0.75rem;
+  border-bottom: 1px solid #6c7c87;
+  padding: 0.25rem 1rem;
+}
+
+.a-sheet-field {
+  min-height: 2.75rem;
+  flex: 1;
+  min-width: 0;
+  border: 0;
+  background: transparent;
+  font: inherit;
+  color: var(--ink);
+  padding-inline: 0.5rem;
+}
+
+.a-sheet-field:focus-visible {
+  outline-offset: 0;
+}
+
+.a-sheet textarea.a-sheet-field {
+  display: block;
+  width: 100%;
+  min-height: 15rem;
+  max-height: calc(24 * 1.55em + 1.1rem);
+  padding: 0.75rem 1rem;
+  line-height: 1.55;
+  resize: vertical;
+}
+
+.a-sheet-actions {
+  position: sticky;
+  bottom: 0;
+  z-index: 5;
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.5rem;
+  align-items: center;
+  border-top: 1px solid var(--line);
+  border-radius: 0 0 4px 4px;
+  background: var(--surface-sunk);
+  padding: 0.5rem 0.75rem;
+}
+
+/* A narrow strip scrolls sideways. At the narrowest it wraps instead and stops sticking, so nothing is cut off. */
+@media (max-width: 480px) {
+  .a-chip {
+    padding: 0 0.6rem;
+  }
+}
+
+@media (max-width: 360px) {
+  .a-strip {
+    flex-wrap: wrap;
+    overflow-x: visible;
+  }
+
+  .a-nav-bar {
+    position: static;
+  }
+}
+
+html {
+  scroll-padding-bottom: 5rem;
+}
+
+/* Processing and failed pages: the transcript is a plain block on a narrow screen, a boxed pane from 1024px. */
+@media (max-width: 1023.98px) {
+  .a-split-pane .a-pane,
+  .a-split-pane .a-enter {
+    height: auto;
+  }
+}
+
+/* Forced colours (Windows high contrast): shapes, borders and system colours carry the meaning. */
+@media (forced-colors: active) {
+  .press {
+    border: 2px solid ButtonText;
+  }
+
+  .a-bars rect {
+    fill: GrayText;
+    fill-opacity: 1;
+  }
+
+  .a-nav[aria-current="page"],
+  .a-chip[aria-current="location"] {
+    box-shadow: none;
+    border-bottom: 4px solid Highlight;
+  }
+
+  .a-src[aria-pressed="true"] {
+    background: Highlight;
+    color: HighlightText;
+    forced-color-adjust: none;
+  }
+
+  [role="progressbar"] {
+    border: 1px solid CanvasText;
+  }
+
+  [role="progressbar"] > div {
+    background-color: Highlight;
+    forced-color-adjust: none;
+  }
+
+  .a-panel {
+    border-color: CanvasText;
+  }
+
+  .a-panel[data-over] {
+    border-color: Highlight;
+  }
+
+  .a-tl::before {
+    background-color: CanvasText;
+    forced-color-adjust: none;
+  }
+
+  .a-tl {
+    border-left-color: CanvasText;
+  }
+
+  .a-tl::after {
+    border-left-color: CanvasText;
+  }
+
+  .a-swatch {
+    border: 2px solid CanvasText;
+  }
+
+  .a-seg-hit {
+    border-left-color: CanvasText;
+  }
+
+  .mk-rest {
+    background-color: transparent;
+    border-bottom: 0;
+    text-decoration: underline dotted;
+  }
+
+  .a-item:focus-within .mk-rest,
+  .a-item[data-selected] .mk-rest {
+    background-color: Mark;
+    color: MarkText;
+    text-decoration: none;
+  }
+}
