@@ -55,7 +55,7 @@ export function ToastProvider({ children }: { children: ReactNode }) {
       </p>
       <div className="pointer-events-none fixed inset-x-0 bottom-4 z-50 flex justify-center px-4" aria-hidden="true">
         <p
-          className={`a-toast rounded-[4px] bg-petrol-deep px-4 py-3 text-[0.9375rem] font-medium text-on-petrol ${on && shown ? "is-on" : ""}`}
+          className={`a-toast rounded-[4px] bg-primary-deep px-4 py-3 text-[0.9375rem] font-medium text-on-primary ${on && shown ? "is-on" : ""}`}
           hidden={!shown}
         >
           {shown}
