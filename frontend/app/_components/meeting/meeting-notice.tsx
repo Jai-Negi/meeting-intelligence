@@ -21,7 +21,7 @@ export function MeetingGone() {
   return (
     <Notice title="This meeting no longer exists.">
       <p className="mt-2 text-ink-soft">It may have been deleted. The rest of your meetings are in the library.</p>
-      <Button href="/app" variant="petrol" className="mt-4">
+      <Button href="/app" variant="primary" className="mt-4">
         Back to your meetings
       </Button>
     </Notice>
@@ -54,7 +54,7 @@ export function MeetingTrouble({ fatal, serverError, onRetry }: Trouble) {
             ? `The server reported a problem: ${sentence(serverError.message)} We keep trying in the background.`
             : "The server did not answer. Check your connection; we keep trying in the background."}
       </p>
-      <Button variant="petrol" className="mt-4" onClick={onRetry}>
+      <Button variant="primary" className="mt-4" onClick={onRetry}>
         Try again
       </Button>
       <p className="mt-4">
