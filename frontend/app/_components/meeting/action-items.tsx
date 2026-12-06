@@ -4,6 +4,8 @@ import { useId, useState } from "react";
 
 import { buildItemsText, countLabel } from "../../_lib/copy-items";
 import { copyText } from "../../_lib/clipboard";
+import { useFlash } from "../../_lib/use-flash";
+import { CopyLabel } from "../ui/copy-label";
 import { plural } from "../../_lib/format";
 import type { ActionItem, Decision, Flag, Segment } from "../../_lib/types";
 import { MarkIcon, Marker } from "../ui/marker";
@@ -35,6 +37,7 @@ type Props = {
 
 function Tools({ items, decisions, flags, decisionFlags, owner, onOwner }: Pick<Props, "items" | "decisions" | "flags" | "decisionFlags" | "owner" | "onOwner">) {
   const announce = useAnnounce();
+  const [copied, flashCopied] = useFlash(1600);
   const [withDecisions, setWithDecisions] = useState(false);
   const ownerId = useId();
   const owners = [...new Set(items.map((i) => i.owner).filter((o): o is string => !!o))];
@@ -43,6 +46,7 @@ function Tools({ items, decisions, flags, decisionFlags, owner, onOwner }: Pick<
   const copy = async () => {
     const text = buildItemsText(items, { decisions, includeDecisions: withDecisions, itemFlags: flags, decisionFlags });
     const ok = await copyText(text);
+    if (ok) flashCopied();
     announce(ok ? countLabel(items.length) : "Copy failed, select the text and copy manually");
   };
 
@@ -66,18 +70,18 @@ function Tools({ items, decisions, flags, decisionFlags, owner, onOwner }: Pick<
       )}
       {decisions.length > 0 && (
         <label className="flex min-h-11 items-center gap-2 text-[0.9375rem]">
-          <input type="checkbox" checked={withDecisions} onChange={(e) => setWithDecisions(e.target.checked)} className="size-5 accent-[#0d3b40]" />
+          <input type="checkbox" checked={withDecisions} onChange={(e) => setWithDecisions(e.target.checked)} className="size-5 accent-primary" />
           Include decisions
         </label>
       )}
       <Button variant="quiet" className="!min-h-11" onClick={() => void copy()}>
-        Copy action items
+        <CopyLabel on={copied}>Copy action items</CopyLabel>
       </Button>
     </div>
   );
 }
 
-/** A cell that is coral with the triangle when that very word was flagged. */
+/** A cell marked as unsaid, with the triangle, when that very word was flagged. */
 function Cell({ label, value, empty, flagged, first }: { label: string; value: string | null; empty: string; flagged: boolean; first?: boolean }) {
   return (
     <p className={`text-[0.9375rem] [overflow-wrap:anywhere] ${first ? "@max-xl:col-start-2" : ""}`}>
@@ -86,7 +90,7 @@ function Cell({ label, value, empty, flagged, first }: { label: string; value: s
         <span className="text-ink-soft">{empty}</span>
       ) : flagged ? (
         <Marker kind="unsaid" bare>
-          <MarkIcon kind="unsaid" className="mr-1 !text-coral-ink" />
+          <MarkIcon kind="unsaid" className="mr-1 !text-mark-unsaid-ink" />
           {value}
         </Marker>
       ) : (
