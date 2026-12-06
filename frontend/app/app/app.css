@@ -15,19 +15,19 @@ h1.a-clamp {
 }
 
 .a-nav[aria-current="page"] {
-  color: var(--on-petrol);
-  box-shadow: inset 0 -4px 0 var(--lemon);
+  color: var(--ink);
+  box-shadow: inset 0 -3px 0 var(--primary);
 }
 
 @media (hover: hover) {
   .a-nav:hover {
-    color: var(--on-petrol);
+    color: var(--ink);
   }
 }
 
 .a-input {
   min-height: 2.75rem;
-  border: 1px solid #6c7c87;
+  border: 1px solid var(--line-strong);
   border-radius: 4px;
   background: var(--surface);
   padding: 0.5rem 0.75rem;
@@ -56,8 +56,8 @@ h1.a-clamp {
   align-items: center;
   border: 3px solid transparent;
   border-radius: 4px;
-  background: var(--petrol);
-  color: var(--on-petrol);
+  background: var(--primary);
+  color: var(--on-primary);
   padding: 1.5rem;
   min-height: 12.5rem;
   transition: background-color 200ms var(--ease-snap), border-color 200ms var(--ease-snap);
@@ -71,8 +71,8 @@ h1.a-clamp {
 }
 
 .a-panel[data-over] {
-  background: var(--petrol-deep);
-  border-color: var(--lemon);
+  background: var(--primary-deep);
+  border-color: var(--on-primary);
 }
 
 .a-bars {
@@ -102,7 +102,7 @@ h1.a-clamp {
   position: absolute;
   inset: auto -0.1em -0.14em -0.1em;
   height: 0.12em;
-  background: var(--petrol);
+  background: var(--primary);
   animation: a-pulse 1.6s ease-in-out infinite;
 }
 
@@ -188,7 +188,7 @@ h1.a-clamp {
 }
 
 .a-dialog::backdrop {
-  background: rgba(10, 24, 34, 0.5);
+  background: rgba(17, 20, 22, 0.5);
   opacity: 0;
   transition:
     opacity 200ms var(--ease-snap),
@@ -305,7 +305,7 @@ h1.a-clamp {
 
 .a-chip[aria-current="location"] {
   color: var(--ink);
-  box-shadow: inset 0 -3px 0 var(--petrol);
+  box-shadow: inset 0 -3px 0 var(--primary);
 }
 
 .a-chip-n {
@@ -377,9 +377,29 @@ h1.a-clamp {
 }
 
 .a-seg-hit {
-  border-left: 4px solid var(--ink);
-  padding-left: 0.5rem;
+  position: relative;
+  padding-left: calc(0.5rem + 4px);
   margin-left: -0.75rem;
+}
+
+/* The rule that points at the source line draws down once when a source is chosen. */
+.a-seg-hit::before {
+  content: "";
+  position: absolute;
+  inset: 0 auto 0 0;
+  width: 4px;
+  background: var(--ink);
+  transform-origin: top center;
+  animation: a-trace 160ms var(--ease-snap) both;
+}
+
+@keyframes a-trace {
+  from {
+    transform: scaleY(0);
+  }
+  to {
+    transform: none;
+  }
 }
 
 .a-seg-bare {
@@ -410,7 +430,7 @@ h1.a-clamp {
 
 .a-find {
   text-decoration: underline;
-  text-decoration-color: var(--petrol);
+  text-decoration-color: var(--primary);
   text-decoration-thickness: 2px;
   text-underline-offset: 3px;
 }
@@ -421,7 +441,7 @@ h1.a-clamp {
 }
 
 .mk-jump {
-  --mk: #cfdde2;
+  --mk: var(--jump-wash);
 }
 
 /* Headings and the main area take focus on route change, but are not controls. */
@@ -452,18 +472,18 @@ h1.a-clamp {
 
 /* Results rows: the marker fills only when asked, and the transcript line matches. */
 .mk-rest {
-  background-size: 0% 100%;
+  background-size: 0% 100%, 0% 1.5px;
   transition: background-size 240ms var(--ease-snap);
 }
 
 .a-item:focus-within .mk-rest,
 .a-item[data-selected] .mk-rest {
-  background-size: 100% 100%;
+  background-size: 100% 100%, 100% 1.5px;
 }
 
 @media (hover: hover) {
   .a-item:hover .mk-rest {
-    background-size: 100% 100%;
+    background-size: 100% 100%, 100% 1.5px;
   }
 }
 
@@ -473,24 +493,21 @@ h1.a-clamp {
 
 @keyframes a-flash {
   0% {
-    background-size: 0% 100%;
-    background-position: left;
+    background-size: 0% 100%, 0% 1.5px;
+    background-position: 0 0, 0 100%;
   }
-  25% {
-    background-size: 100% 100%;
-    background-position: left;
-  }
+  25%,
   70% {
-    background-size: 100% 100%;
-    background-position: left;
+    background-size: 100% 100%, 100% 1.5px;
+    background-position: 0 0, 0 100%;
   }
   71% {
-    background-size: 100% 100%;
-    background-position: right;
+    background-size: 100% 100%, 100% 1.5px;
+    background-position: 100% 0, 100% 100%;
   }
   100% {
-    background-size: 0% 100%;
-    background-position: right;
+    background-size: 0% 100%, 0% 1.5px;
+    background-position: 100% 0, 100% 100%;
   }
 }
 
@@ -498,7 +515,7 @@ h1.a-clamp {
   display: inline-flex;
   min-height: 2.75rem;
   align-items: center;
-  border: 1px solid #6c7c87;
+  border: 1px solid var(--line-strong);
   border-radius: 4px;
   background: var(--surface);
   padding: 0 0.75rem;
@@ -509,9 +526,9 @@ h1.a-clamp {
 }
 
 .a-src[aria-pressed="true"] {
-  background: var(--petrol);
-  border-color: var(--petrol);
-  color: var(--on-petrol);
+  background: var(--primary);
+  border-color: var(--primary);
+  color: var(--on-primary);
 }
 
 @media (hover: hover) {
@@ -520,7 +537,7 @@ h1.a-clamp {
   }
 
   .a-src[aria-pressed="true"]:hover {
-    background: var(--petrol-deep);
+    background: var(--primary-deep);
   }
 }
 
@@ -550,7 +567,7 @@ h1.a-clamp {
   width: 0.75rem;
   height: 0.75rem;
   border-radius: 1px;
-  background: var(--petrol);
+  background: var(--primary);
 }
 
 .a-tl-time {
@@ -596,7 +613,7 @@ h1.a-clamp {
 
 /* The email draft laid out as a sheet: subject row, body, and actions that stay in reach. */
 .a-sheet {
-  border: 1px solid #6c7c87;
+  border: 1px solid var(--line-strong);
   border-radius: 4px;
   background: var(--surface);
 }
@@ -605,7 +622,7 @@ h1.a-clamp {
   display: flex;
   align-items: baseline;
   gap: 0.75rem;
-  border-bottom: 1px solid #6c7c87;
+  border-bottom: 1px solid var(--line-strong);
   padding: 0.25rem 1rem;
 }
 
@@ -735,8 +752,8 @@ html {
     border: 2px solid CanvasText;
   }
 
-  .a-seg-hit {
-    border-left-color: CanvasText;
+  .a-seg-hit::before {
+    background: CanvasText;
   }
 
   .mk-rest {
@@ -751,4 +768,174 @@ html {
     color: MarkText;
     text-decoration: none;
   }
+}
+
+/* Processing pipeline: where the meeting is. Evidence moves: only a settled step or a travelling dot. */
+.a-pipe {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.5rem 0;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+  font-size: 0.9375rem;
+}
+
+.a-pipe > li {
+  display: flex;
+  align-items: center;
+  gap: 0.5rem;
+}
+
+.a-pipe > li:not(:first-child) {
+  flex: 1 1 8rem;
+}
+
+.a-line {
+  position: relative;
+  flex: 1;
+  min-width: 1.5rem;
+  height: 2px;
+  margin-inline: 0.5rem;
+  background: var(--line-strong);
+}
+
+/* The fill grows over a finished segment. */
+.a-line::before {
+  content: "";
+  position: absolute;
+  inset: 0;
+  background: var(--primary);
+  transform-origin: left center;
+  transform: scaleX(0);
+  transition: transform 240ms var(--ease-move);
+}
+
+.a-line[data-fill]::before {
+  transform: scaleX(1);
+}
+
+/* A dot travels along the segment leading to the step in progress. */
+.a-line[data-travel]::after {
+  content: "";
+  position: absolute;
+  inset: -2px 0;
+  background: radial-gradient(circle at right center, var(--primary) 0 3px, transparent 3.5px);
+  transform: translateX(-100%);
+  animation: a-travel 1.6s linear infinite;
+}
+
+@keyframes a-travel {
+  to {
+    transform: none;
+  }
+}
+
+.a-node {
+  display: inline-flex;
+  flex: none;
+  width: 1.25rem;
+  height: 1.25rem;
+  align-items: center;
+  justify-content: center;
+  border: 2px solid var(--primary);
+  border-radius: 50%;
+  background: var(--surface);
+  color: var(--on-primary);
+}
+
+.a-node[data-state="done"] {
+  background: var(--primary);
+}
+
+.a-node[data-state="active"] i {
+  width: 0.4rem;
+  height: 0.4rem;
+  border-radius: 50%;
+  background: var(--primary);
+}
+
+.a-node[data-state="waiting"] {
+  border-style: dashed;
+  border-color: var(--line-strong);
+}
+
+.a-node[data-animate] svg {
+  animation: a-pop 160ms var(--ease-snap) both;
+}
+
+@keyframes a-pop {
+  from {
+    opacity: 0;
+    transform: scale(0.8);
+  }
+  to {
+    opacity: 1;
+    transform: none;
+  }
+}
+
+/* The four write-ups arrive together, so they share one phase. */
+.a-chips {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.5rem;
+  margin: 0.75rem 0 0;
+  padding: 0;
+  list-style: none;
+}
+
+.a-chips li {
+  padding: 0.25rem 0.625rem;
+  border: 1px solid var(--line-strong);
+  border-radius: 4px;
+  font-size: 0.875rem;
+  animation: a-pulse 1.6s ease-in-out infinite;
+}
+
+/* A flag lands on its item a moment after the item is marked. */
+.a-settle {
+  animation: a-settle 220ms var(--ease-snap) both;
+}
+
+@keyframes a-settle {
+  from {
+    opacity: 0;
+    transform: translateY(6px);
+  }
+  to {
+    opacity: 1;
+    transform: none;
+  }
+}
+
+.a-copy {
+  display: inline-grid;
+  justify-items: center;
+  align-items: center;
+}
+
+.a-copy-rest,
+.a-copy-done {
+  grid-area: 1 / 1;
+  display: inline-flex;
+  align-items: center;
+  gap: 0.4em;
+  transition: opacity 160ms var(--ease-snap), transform 160ms var(--ease-snap);
+}
+
+.a-copy-done {
+  opacity: 0;
+  transform: translateY(4px);
+}
+
+.a-copy[data-on] .a-copy-rest {
+  opacity: 0;
+  transform: translateY(-4px);
+}
+
+.a-copy[data-on] .a-copy-done {
+  opacity: 1;
+  transform: none;
 }

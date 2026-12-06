@@ -67,7 +67,7 @@ export function ChecksPanel({ groups, total, items, decisions, failed, onFollow 
             aria-expanded={open}
             aria-controls={panelId}
             onClick={() => setOpen((o) => !o)}
-            className="a-link press inline-flex min-h-11 items-center text-coral-ink underline decoration-2 underline-offset-4 active:scale-[0.97]"
+            className="a-link press inline-flex min-h-11 items-center text-mark-unsaid-ink underline decoration-2 underline-offset-4 active:scale-[0.97]"
           >
             {plural(total, "thing")} to check
           </button>
@@ -75,14 +75,14 @@ export function ChecksPanel({ groups, total, items, decisions, failed, onFollow 
       </p>
       {first && (
         <p className="mt-0.5 flex gap-2 text-[0.9375rem] text-ink">
-          <MarkIcon kind="unsaid" className="mt-0.5 !text-coral-ink" />
+          <MarkIcon kind="unsaid" className="mt-0.5 !text-mark-unsaid-ink" />
           <span className="min-w-0 [overflow-wrap:anywhere]">
             <strong className="font-semibold">{describeFlag(first).title}.</strong>{" "}
             {groups.meeting.length > 1 ? `And ${groups.meeting.length - 1} more about the whole meeting.` : "Details are in the checks."}
           </span>
         </p>
       )}
-      <div id={panelId} hidden={!open} className="mt-3 border-l-4 border-coral pl-4">
+      <div id={panelId} hidden={!open} className="mt-3 border-l-4 border-mark-unsaid-ink pl-4">
         {groups.meeting.map((f, i) => (
           <FlagNote key={`m${i}`} flag={f} />
         ))}

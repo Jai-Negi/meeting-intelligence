@@ -10,8 +10,8 @@ const LABEL: Record<ListStatus, string> = {
 const TONE: Record<ListStatus, string> = {
   other: "border-line bg-surface text-ink",
   processing: "border-line bg-sunk text-ink",
-  completed: "border-[#b5d6c4] bg-[#e6f3ec] text-success",
-  failed: "border-[#e9b4a8] bg-[#fff1ed] text-coral-ink",
+  completed: "border-success-line bg-success-wash text-success",
+  failed: "border-mark-unsaid-line bg-mark-unsaid text-mark-unsaid-ink",
 };
 
 function Shape({ status }: { status: ListStatus }) {

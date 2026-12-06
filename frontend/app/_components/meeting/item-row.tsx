@@ -55,7 +55,7 @@ export function ItemRow({ id, kind, text, columns, children, flags, source, segm
           Likely source
         </button>
       </div>
-      <MergedFlagNote flags={flags} />
+      <MergedFlagNote flags={flags} settleMs={delay !== undefined ? delay + 200 : undefined} />
       {source && <SourceNote source={source} segments={segments} onOpenTranscript={onOpenTranscript} />}
     </li>
   );
@@ -71,7 +71,7 @@ function SourceNote({ source, segments, onOpenTranscript }: { source: SourceView
       <p className="text-[0.8125rem] font-semibold text-ink-soft">
         Likely source{timed ? ` at ${formatClock(lines[0].start)}` : ""}
       </p>
-      <blockquote className="said mt-1 border-l-[3px] border-petrol pl-3 text-[1.0625rem] leading-[1.7] italic lg:hidden">
+      <blockquote className="said mt-1 border-l-[3px] border-primary pl-3 text-[1.0625rem] leading-[1.7] italic lg:hidden">
         {lines.map((s) => s.text).join(" ")}
       </blockquote>
       <button

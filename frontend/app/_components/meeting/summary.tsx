@@ -11,7 +11,7 @@ export function Summary({ summary, flags, failedReason, unreadable }: Props) {
         <>
           <p className="max-w-[70ch] text-[1.0625rem] leading-[1.7]">{summary.overview}</p>
           {summary.key_points.length > 0 && (
-            <ul className="mt-3 max-w-[70ch] list-disc space-y-1.5 pl-5 marker:text-petrol">
+            <ul className="mt-3 max-w-[70ch] list-disc space-y-1.5 pl-5 marker:text-primary">
               {summary.key_points.map((p, i) => (
                 <li key={i}>{p}</li>
               ))}

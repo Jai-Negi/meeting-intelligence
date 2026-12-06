@@ -35,8 +35,8 @@ export function MarkIcon({ kind, className = "" }: { kind: MarkKind; className?:
   return (
     <svg {...common}>
       <path d="M8 1.8 15 14H1Z" fill="currentColor" />
-      <path d="M8 6v4" stroke="#FF9D86" strokeWidth="1.8" />
-      <circle cx="8" cy="11.8" r="1" fill="#FF9D86" />
+      <path d="M8 6v4" stroke="var(--mark-unsaid)" strokeWidth="1.8" />
+      <circle cx="8" cy="11.8" r="1" fill="var(--mark-unsaid)" />
     </svg>
   );
 }

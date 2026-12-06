@@ -9,9 +9,9 @@ export function FlagNote({ flag }: { flag: Flag }) {
   return (
     <div
       role="note"
-      className="mt-2 flex gap-2.5 rounded-[4px] border border-[#e9b4a8] bg-[#fff1ed] px-3 py-2.5 text-[0.9375rem] leading-snug text-coral-ink"
+      className="mt-2 flex gap-2.5 rounded-[4px] border border-l-[3px] border-mark-unsaid-line border-l-mark-unsaid-ink bg-mark-unsaid px-3 py-2.5 text-[0.9375rem] leading-snug text-mark-unsaid-ink"
     >
-      <MarkIcon kind="unsaid" className="mt-0.5 !text-coral-ink" />
+      <MarkIcon kind="unsaid" className="mt-0.5 !text-mark-unsaid-ink" />
       <div className="min-w-0 [overflow-wrap:anywhere]">
         <p className="font-semibold">{info.title}</p>
         <p className="text-ink">{sentence(flag.detail)}</p>
@@ -23,18 +23,20 @@ export function FlagNote({ flag }: { flag: Flag }) {
 }
 
 /** One note for an item, listing every reason it is flagged. */
-export function MergedFlagNote({ flags }: { flags: Flag[] }) {
+/** `settleMs`: when set, the note settles into place after that many milliseconds, once an item has flashed. */
+export function MergedFlagNote({ flags, settleMs }: { flags: Flag[]; settleMs?: number }) {
   if (flags.length === 0) return null;
   const infos = flags.map((f) => ({ flag: f, info: describeFlag(f) }));
   const allNotSaid = infos.every((i) => i.info.notSaid);
   return (
     <div
       role="note"
-      className="mt-2 flex gap-2.5 rounded-[4px] border border-[#e9b4a8] bg-[#fff1ed] px-3 py-2.5 text-[0.9375rem] leading-snug"
+      className={`mt-2 flex gap-2.5 rounded-[4px] border border-l-[3px] border-mark-unsaid-line border-l-mark-unsaid-ink bg-mark-unsaid px-3 py-2.5 text-[0.9375rem] leading-snug${settleMs !== undefined ? " a-settle" : ""}`}
+      style={settleMs !== undefined ? { animationDelay: `${settleMs}ms` } : undefined}
     >
-      <MarkIcon kind="unsaid" className="mt-0.5 !text-coral-ink" />
+      <MarkIcon kind="unsaid" className="mt-0.5 !text-mark-unsaid-ink" />
       <div className="min-w-0 [overflow-wrap:anywhere]">
-        <p className="font-semibold text-coral-ink">{allNotSaid ? "Not said in the meeting" : "Check this"}</p>
+        <p className="font-semibold text-mark-unsaid-ink">{allNotSaid ? "Not said in the meeting" : "Check this"}</p>
         <ul className="mt-0.5 space-y-0.5">
           {infos.map(({ flag, info }, i) => (
             <li key={`${flag.code}-${i}`}>

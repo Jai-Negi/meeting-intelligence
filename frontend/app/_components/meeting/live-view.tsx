@@ -89,11 +89,11 @@ export function LiveView({ id }: { id: string }) {
   return (
     <div className={WRAP}>
       {m.fatal && (
-        <div role="alert" className="mb-4 rounded-[4px] border border-[#e9b4a8] bg-[#fff1ed] p-4">
-          <p className="font-semibold text-coral-ink">Could not refresh this meeting.</p>
+        <div role="alert" className="mb-4 rounded-[4px] border border-mark-unsaid-line bg-mark-unsaid p-4">
+          <p className="font-semibold text-mark-unsaid-ink">Could not refresh this meeting.</p>
           <p className="mt-0.5 text-[0.9375rem]">{sentence(m.fatal.message)}</p>
           <p className="mt-0.5 text-[0.9375rem] text-ink-soft">What is on screen is from a moment ago.</p>
-          <Button variant="petrol" className="mt-3 !min-h-11" onClick={m.reload}>
+          <Button variant="primary" className="mt-3 !min-h-11" onClick={m.reload}>
             Try again
           </Button>
         </div>

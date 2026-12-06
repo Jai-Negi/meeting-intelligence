@@ -2,60 +2,111 @@
 
 /* Tokens. Light theme only. */
 :root {
+  /* Old names kept for one step while the components move over. Removed in the next globals.css commit. */
+  --petrol: var(--primary);
+  --petrol-deep: var(--primary-deep);
+  --on-petrol: var(--on-primary);
+  --on-petrol-soft: var(--on-primary-soft);
+  --lemon: var(--mark-action);
+  --aqua: var(--mark-decision);
+  --coral: var(--mark-unsaid);
+  --lemon-ink: var(--mark-action-ink);
+  --aqua-ink: var(--mark-decision-ink);
+  --coral-ink: var(--mark-unsaid-ink);
+
   color-scheme: light;
 
-  --ground: #f3f7f9;
+  --ground: #f5f4f0;
   --surface: #ffffff;
-  --surface-sunk: #e9eff2;
-  --line: #d3dce2;
+  --surface-sunk: #eeece6;
+  --line: #e2e0da;
+  /* Borders that identify controls (inputs, checkboxes, dropzone). 3:1 or better on white and ground. */
+  --line-strong: #7a7f83;
 
-  --ink: #0a1822;
-  --ink-soft: #42525e;
-  --ink-faint: #5b6a75;
+  --ink: #1b1e21;
+  --ink-soft: #4a4f54;
+  --ink-faint: #5f656b;
 
-  --petrol: #0d3b40;
-  --petrol-deep: #082a2e;
-  --on-petrol: #f3f7f9;
-  --on-petrol-soft: #b9d3d6;
+  --primary: #1e3a3c;
+  --primary-deep: #152b2d;
+  --on-primary: #f5f4f0;
+  --on-primary-soft: #bfcfcc;
 
-  --lemon: #f7e76b;
-  --aqua: #8fddd4;
-  --coral: #ff9d86;
-  --lemon-ink: #6b5a00;
-  --aqua-ink: #0a5a56;
-  --coral-ink: #a3301b;
+  /* Marks: a soft wash, plus an ink colour for the thin rule, the icon and the label. */
+  --mark-action: #e4ebdf;
+  --mark-action-ink: #3a5a3a;
+  --mark-decision: #e2e6ee;
+  --mark-decision-ink: #34476a;
+  --mark-unsaid: #f4e2da;
+  --mark-unsaid-ink: #8a3a26;
+  --mark-unsaid-line: #d9b8aa;
+  --jump-wash: #d8dcd6;
 
-  --success: #1f6b4a;
-  --danger: #a3301b;
+  --success: #2f5a3f;
+  --success-wash: #e4ebdf;
+  --success-line: #c5d3be;
+  --danger: #8a3a26;
+
+  /* The dark stage of the landing story. Swap these five for a light stage. */
+  --stage: #111416;
+  --stage-raised: #1a1e21;
+  --stage-line: #2a2f33;
+  --on-stage: #ece9e4;
+  --on-stage-soft: #a9ada8;
 
   --ease-snap: cubic-bezier(0.23, 1, 0.32, 1);
+  --ease-move: cubic-bezier(0.77, 0, 0.175, 1);
+
 }
 
 @theme inline {
+  --color-petrol: var(--primary);
+  --color-petrol-deep: var(--primary-deep);
+  --color-on-petrol: var(--on-primary);
+  --color-on-petrol-soft: var(--on-primary-soft);
+  --color-lemon: var(--mark-action);
+  --color-aqua: var(--mark-decision);
+  --color-coral: var(--mark-unsaid);
+  --color-lemon-ink: var(--mark-action-ink);
+  --color-aqua-ink: var(--mark-decision-ink);
+  --color-coral-ink: var(--mark-unsaid-ink);
+
   --color-ground: var(--ground);
   --color-surface: var(--surface);
   --color-sunk: var(--surface-sunk);
   --color-line: var(--line);
+  --color-line-strong: var(--line-strong);
   --color-ink: var(--ink);
   --color-ink-soft: var(--ink-soft);
   --color-ink-faint: var(--ink-faint);
-  --color-petrol: var(--petrol);
-  --color-petrol-deep: var(--petrol-deep);
-  --color-on-petrol: var(--on-petrol);
-  --color-on-petrol-soft: var(--on-petrol-soft);
-  --color-lemon: var(--lemon);
-  --color-aqua: var(--aqua);
-  --color-coral: var(--coral);
-  --color-lemon-ink: var(--lemon-ink);
-  --color-aqua-ink: var(--aqua-ink);
-  --color-coral-ink: var(--coral-ink);
+  --color-primary: var(--primary);
+  --color-primary-deep: var(--primary-deep);
+  --color-on-primary: var(--on-primary);
+  --color-on-primary-soft: var(--on-primary-soft);
+  --color-mark-action: var(--mark-action);
+  --color-mark-action-ink: var(--mark-action-ink);
+  --color-mark-decision: var(--mark-decision);
+  --color-mark-decision-ink: var(--mark-decision-ink);
+  --color-mark-unsaid: var(--mark-unsaid);
+  --color-mark-unsaid-ink: var(--mark-unsaid-ink);
+  --color-mark-unsaid-line: var(--mark-unsaid-line);
+  --color-jump: var(--jump-wash);
   --color-success: var(--success);
+  --color-success-wash: var(--success-wash);
+  --color-success-line: var(--success-line);
   --color-danger: var(--danger);
+  --color-stage: var(--stage);
+  --color-stage-raised: var(--stage-raised);
+  --color-stage-line: var(--stage-line);
+  --color-on-stage: var(--on-stage);
+  --color-on-stage-soft: var(--on-stage-soft);
+
 
   --font-said: var(--font-said-face), Georgia, "Times New Roman", serif;
   --font-wrote: var(--font-wrote-face), system-ui, -apple-system, "Segoe UI", sans-serif;
 
   --ease-snap: cubic-bezier(0.23, 1, 0.32, 1);
+  --ease-move: cubic-bezier(0.77, 0, 0.175, 1);
 }
 
 /* Base */
@@ -69,7 +120,7 @@ body {
   color: var(--ink);
   font-size: 1rem;
   line-height: 1.55;
-  caret-color: var(--petrol);
+  caret-color: var(--primary);
   overflow-wrap: break-word;
 }
 
@@ -80,7 +131,7 @@ h3 {
 }
 
 ::selection {
-  background: var(--lemon);
+  background: #d3dece;
   color: var(--ink);
 }
 
@@ -89,13 +140,17 @@ h3 {
 }
 
 :focus-visible {
-  outline: 3px solid var(--petrol);
+  outline: 3px solid var(--primary);
   outline-offset: 2px;
   border-radius: 2px;
 }
 
-.on-petrol :focus-visible {
-  outline-color: var(--lemon);
+.on-primary :focus-visible {
+  outline-color: var(--on-primary);
+}
+
+.on-stage :focus-visible {
+  outline-color: var(--on-stage);
 }
 
 .skip-link {
@@ -103,8 +158,9 @@ h3 {
   left: 0.75rem;
   top: -4rem;
   z-index: 100;
-  background: var(--lemon);
+  background: var(--surface);
   color: var(--ink);
+  border: 2px solid var(--ink);
   padding: 0.75rem 1rem;
   font-weight: 600;
   border-radius: 4px;
@@ -112,7 +168,7 @@ h3 {
 
 .skip-link:focus {
   top: 0.75rem;
-  outline-color: var(--petrol);
+  outline-color: var(--primary);
 }
 
 /* Said words are serif, app words are sans. */
@@ -124,14 +180,17 @@ h3 {
   font-variant-numeric: lining-nums;
 }
 
-/* Markers: a fill behind ink text. Wrapped lines each get a block. */
+/* Markers: a soft wash with a thin rule under it, both on one element so they sweep together.
+   Wrapped lines each get a block. Meaning is also carried by an icon and a label, never colour alone. */
 .mk {
-  --mk: var(--lemon);
+  --mk: var(--mark-action);
+  --mk-rule: var(--mark-action-ink);
   color: var(--ink);
   background-color: transparent;
-  background-image: linear-gradient(var(--mk), var(--mk));
+  background-image: linear-gradient(var(--mk), var(--mk)), linear-gradient(var(--mk-rule), var(--mk-rule));
   background-repeat: no-repeat;
-  background-size: 100% 100%;
+  background-size: 100% 100%, 100% 1.5px;
+  background-position: 0 0, 0 100%;
   padding: 0.05em 0.12em;
   border-radius: 2px;
   -webkit-box-decoration-break: clone;
@@ -139,15 +198,18 @@ h3 {
 }
 
 .mk-action {
-  --mk: var(--lemon);
+  --mk: var(--mark-action);
+  --mk-rule: var(--mark-action-ink);
 }
 
 .mk-decision {
-  --mk: var(--aqua);
+  --mk: var(--mark-decision);
+  --mk-rule: var(--mark-decision-ink);
 }
 
 .mk-unsaid {
-  --mk: var(--coral);
+  --mk: var(--mark-unsaid);
+  --mk-rule: var(--mark-unsaid-ink);
 }
 
 /* The fill runs across the whole phrase, line after line, as one stroke. */
@@ -167,10 +229,10 @@ h3 {
 
 @keyframes sweep {
   from {
-    background-size: 0% 100%;
+    background-size: 0% 100%, 0% 1.5px;
   }
   to {
-    background-size: 100% 100%;
+    background-size: 100% 100%, 100% 1.5px;
   }
 }
 
