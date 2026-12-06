@@ -37,7 +37,7 @@ export function FailedView({ id, detail, onRetried, onDelete }: Props) {
   return (
     <div>
       <div className="max-w-[60ch]">
-        <h2 className="text-[1.5rem] leading-tight font-semibold text-coral-ink">This meeting could not be processed</h2>
+        <h2 className="text-[1.5rem] leading-tight font-semibold text-mark-unsaid-ink">This meeting could not be processed</h2>
         <pre className="mt-3 rounded-[4px] bg-sunk p-3 font-[inherit] text-[0.9375rem] break-words whitespace-pre-wrap">
           {error}
         </pre>
@@ -52,7 +52,7 @@ export function FailedView({ id, detail, onRetried, onDelete }: Props) {
         )}
         <div className="mt-4 flex flex-wrap gap-2">
           {!audioGone && (
-            <Button variant="petrol" aria-disabled={busy} onClick={() => void retry()}>
+            <Button variant="primary" aria-disabled={busy} onClick={() => void retry()}>
               {busy ? "Starting again" : "Try again"}
             </Button>
           )}
@@ -61,7 +61,7 @@ export function FailedView({ id, detail, onRetried, onDelete }: Props) {
           </Button>
         </div>
         {problem && (
-          <p role="alert" className="mt-3 rounded-[4px] border border-[#e9b4a8] bg-[#fff1ed] p-3 text-[0.9375rem] text-coral-ink">
+          <p role="alert" className="mt-3 rounded-[4px] border border-mark-unsaid-line bg-mark-unsaid p-3 text-[0.9375rem] text-mark-unsaid-ink">
             {problem}
           </p>
         )}
