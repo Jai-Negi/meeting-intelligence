@@ -23,7 +23,7 @@ type Props = {
 };
 
 const BTN =
-  "press inline-flex min-h-11 min-w-11 items-center justify-center rounded-[4px] border border-line bg-surface px-2 text-[0.9375rem] font-semibold active:scale-[0.97]";
+  "press inline-flex min-h-11 min-w-11 items-center justify-center rounded-[4px] border border-line-strong bg-surface px-2 text-[0.9375rem] font-semibold active:scale-[0.97]";
 
 /** The source, always in view on a wide screen, with its own scroll and a find box. */
 export function Transcript({ segments, language, highlight, scrollTick = 0, heading = "Transcript", note }: Props) {
@@ -110,11 +110,11 @@ export function Transcript({ segments, language, highlight, scrollTick = 0, head
         </div>
         <p className="mt-2 flex flex-wrap items-center gap-x-4 gap-y-1 text-[0.8125rem] text-ink-soft">
           <span className="inline-flex items-center gap-1.5">
-            <span className="a-swatch inline-block h-3 w-5 rounded-[2px] bg-lemon" aria-hidden="true" />
+            <span className="a-swatch inline-block h-3 w-5 rounded-[2px] border border-mark-action-ink bg-mark-action" aria-hidden="true" />
             Source of an action item
           </span>
           <span className="inline-flex items-center gap-1.5">
-            <span className="a-swatch inline-block h-3 w-5 rounded-[2px] bg-aqua" aria-hidden="true" />
+            <span className="a-swatch inline-block h-3 w-5 rounded-[2px] border border-mark-decision-ink bg-mark-decision" aria-hidden="true" />
             Source of a decision
           </span>
         </p>
