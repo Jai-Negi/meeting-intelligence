@@ -16,13 +16,13 @@ export default function AppError({ retry }: { error: Error & { digest?: string }
         <button
           type="button"
           onClick={() => retry()}
-          className="press inline-flex min-h-12 items-center rounded-[4px] bg-petrol px-5 font-semibold text-on-petrol active:scale-[0.97]"
+          className="press inline-flex min-h-12 items-center rounded-[4px] bg-primary px-5 font-semibold text-on-primary active:scale-[0.97]"
         >
           Try again
         </button>
         <Link
           href="/app"
-          className="press inline-flex min-h-12 items-center rounded-[4px] border border-line bg-surface px-5 font-semibold active:scale-[0.97]"
+          className="press inline-flex min-h-12 items-center rounded-[4px] border border-line-strong bg-surface px-5 font-semibold active:scale-[0.97]"
         >
           Back to your meetings
         </Link>
