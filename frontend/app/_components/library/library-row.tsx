@@ -70,7 +70,7 @@ export function LibraryRow({ meeting, onDelete, onRetried }: Props) {
           )}
         </p>
         {problem && (
-          <p role="alert" className="relative z-10 mt-1.5 text-[0.9375rem] text-coral-ink">
+          <p role="alert" className="relative z-10 mt-1.5 text-[0.9375rem] text-mark-unsaid-ink">
             {problem}
           </p>
         )}
