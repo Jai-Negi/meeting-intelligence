@@ -3,7 +3,7 @@ const HEIGHTS = [
   30, 52, 38, 70, 46, 84, 60, 36, 74, 50, 92, 64, 40, 78, 56, 88, 44, 68, 34, 80, 58, 72, 42, 86, 54, 66, 32, 76,
 ];
 
-/** A strip of bars. Bars turn lemon as the real upload percent passes them. Decoration only. */
+/** A strip of bars. Bars turn light as the real upload percent passes them. Decoration only. */
 export function AudioBars({ percent }: { percent: number | null }) {
   const lit = percent === null ? 0 : Math.floor((percent / 100) * HEIGHTS.length);
   return (
@@ -23,7 +23,7 @@ export function AudioBars({ percent }: { percent: number | null }) {
           height={h}
           rx={1}
           className="a-bar"
-          fill={i < lit ? "#F7E76B" : "#B9D3D6"}
+          fill={i < lit ? "#F5F4F0" : "#BFCFCC"}
           fillOpacity={i < lit ? 1 : 0.28}
         />
       ))}

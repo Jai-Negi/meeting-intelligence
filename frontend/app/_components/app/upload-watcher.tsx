@@ -8,7 +8,7 @@ import { truncateMiddle } from "../../_lib/format";
 import { resetUpload, useUploadState } from "../../_lib/upload-store";
 import { useAnnounce } from "../ui/toast";
 
-const LINK = "inline-flex min-h-11 items-center text-[0.875rem] font-medium text-lemon underline underline-offset-4";
+const LINK = "inline-flex min-h-11 items-center text-[0.875rem] font-medium text-primary underline underline-offset-4";
 
 /**
  * Sits in the shell for the life of the app. Warns before the tab closes
@@ -82,7 +82,7 @@ export function UploadWatcher() {
           type="button"
           onClick={() => resetUpload()}
           aria-label="Dismiss the upload notice"
-          className="press inline-flex size-11 items-center justify-center text-on-petrol-soft active:scale-[0.97]"
+          className="press inline-flex size-11 items-center justify-center text-ink-soft active:scale-[0.97]"
         >
           <svg width="14" height="14" viewBox="0 0 14 14" aria-hidden="true" focusable="false">
             <path d="M3 3 11 11M11 3 3 11" fill="none" stroke="currentColor" strokeWidth="2" />

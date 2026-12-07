@@ -3,6 +3,8 @@
 import { useEffect, useId, useRef, useState } from "react";
 
 import { copyText } from "../../_lib/clipboard";
+import { useFlash } from "../../_lib/use-flash";
+import { CopyLabel } from "../ui/copy-label";
 import type { EmailDraft } from "../../_lib/types";
 import { Button } from "../ui/button";
 import { useAnnounce } from "../ui/toast";
@@ -22,6 +24,7 @@ type Props = {
 
 export function EmailEditor({ fetchDraft, initial, disabledReason, banner, meetingId }: Props) {
   const announce = useAnnounce();
+  const [copied, flashCopied] = useFlash(1600);
   const email = useEmail(fetchDraft, initial ?? null, meetingId);
   const [confirming, setConfirming] = useState(false);
   const subjectId = useId();
@@ -71,6 +74,7 @@ export function EmailEditor({ fetchDraft, initial, disabledReason, banner, meeti
   const copy = async () => {
     if (!draft) return;
     const ok = await copyText(`Subject: ${draft.subject}\n\n${draft.body}`);
+    if (ok) flashCopied();
     announce(ok ? "Email copied" : "Copy failed, select the text and copy manually");
   };
   // Mail apps expect CRLF line breaks, and very long addresses are cut off, so a long email is copied instead.
@@ -89,7 +93,7 @@ export function EmailEditor({ fetchDraft, initial, disabledReason, banner, meeti
             and costs tokens.
           </p>
           <div className="mt-3 flex flex-wrap items-center gap-2">
-            <Button variant="petrol" aria-disabled={email.loading} onClick={() => !email.loading && void email.request()}>
+            <Button variant="primary" aria-disabled={email.loading} onClick={() => !email.loading && void email.request()}>
               {email.loading ? "Drafting" : "Draft the email"}
             </Button>
             {email.loading && (
@@ -131,15 +135,15 @@ export function EmailEditor({ fetchDraft, initial, disabledReason, banner, meeti
               readOnly={email.loading}
             />
             <div className="a-sheet-actions">
-              <Button variant="petrol" className="!min-h-11" onClick={() => void copy()}>
-                Copy email
+              <Button variant="primary" className="!min-h-11" onClick={() => void copy()}>
+                <CopyLabel on={copied}>Copy email</CopyLabel>
               </Button>
               {tooLong ? (
                 <span className="text-[0.875rem] text-ink-soft">Too long for a mail app link. Use Copy email.</span>
               ) : (
                 <a
                   href={mailto}
-                  className="press inline-flex min-h-11 items-center rounded-[4px] border border-line bg-surface px-4 font-semibold active:scale-[0.97]"
+                  className="press inline-flex min-h-11 items-center rounded-[4px] border border-line-strong bg-surface px-4 font-semibold active:scale-[0.97]"
                 >
                   Open in mail app
                 </a>
@@ -154,7 +158,7 @@ export function EmailEditor({ fetchDraft, initial, disabledReason, banner, meeti
               )}
             </div>
           </div>
-          {draft.subject.trim() === "" && <p className="mt-1 text-[0.875rem] text-coral-ink">Subject is empty.</p>}
+          {draft.subject.trim() === "" && <p className="mt-1 text-[0.875rem] text-mark-unsaid-ink">Subject is empty.</p>}
           <p className="mt-2 text-[0.875rem] text-ink-soft">
             Drafted by the app from this meeting. Check the names and dates before you send. Drafts are not saved anywhere. Your edits are
             kept only while this tab stays open, so copy or send the email before you close it.

@@ -15,7 +15,7 @@ const NAV = [
   { href: "/app/sample", label: "Sample", match: (p: string) => p.startsWith("/app/sample") },
 ];
 
-/** A petrol bar like the landing's, then the page. Focus moves to the heading on route change. */
+/** A light bar with the wordmark and nav, then the page. Focus moves to the heading on route change. */
 export function AppShell({ children }: { children: ReactNode }) {
   const pathname = usePathname();
   const first = useRef(true);
@@ -33,28 +33,28 @@ export function AppShell({ children }: { children: ReactNode }) {
 
   return (
     <ToastProvider>
-      <header className="on-petrol bg-petrol text-on-petrol">
+      <header className="border-b border-line bg-ground text-ink">
         <div className="mx-auto flex min-h-14 max-w-[1360px] flex-wrap items-center gap-x-5 px-4 sm:px-6">
-          <Wordmark tone="petrol" />
+          <Wordmark />
           <nav aria-label="App" className="flex gap-1">
             {NAV.map((item) => (
               <Link
                 key={item.href}
                 href={item.href}
                 aria-current={item.match(pathname) ? "page" : undefined}
-                className="a-nav inline-flex min-h-14 items-center px-2.5 text-[0.9375rem] font-medium text-on-petrol-soft"
+                className="a-nav inline-flex min-h-14 items-center px-2.5 text-[0.9375rem] font-medium text-ink-soft"
               >
                 {item.label}
               </Link>
             ))}
           </nav>
           <div className="ml-auto flex items-center gap-4">
-            {note && <p className="hidden text-[0.8125rem] text-on-petrol-soft md:block">{note}</p>}
+            {note && <p className="hidden text-[0.8125rem] text-ink-soft md:block">{note}</p>}
             <UploadWatcher />
             {pathname !== "/app" && (
               <Link
                 href="/app#upload"
-                className="press inline-flex min-h-11 items-center rounded-[4px] bg-lemon px-4 text-[0.9375rem] font-semibold text-ink active:scale-[0.97]"
+                className="press inline-flex min-h-11 items-center rounded-[4px] bg-primary px-4 text-[0.9375rem] font-semibold text-on-primary active:scale-[0.97]"
               >
                 Upload a meeting
               </Link>

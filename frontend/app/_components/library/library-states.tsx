@@ -23,11 +23,11 @@ export function LibrarySkeleton() {
 /** The list could not be loaded, or the server refused a refresh. Says why, and offers a retry. */
 export function LibraryProblem({ message, hasList, onRetry }: { message: string; hasList: boolean; onRetry: () => void }) {
   return (
-    <div role="alert" className={`rounded-[4px] border border-[#e9b4a8] bg-[#fff1ed] p-4 ${hasList ? "mb-4" : ""}`}>
-      <p className="font-semibold text-coral-ink">{hasList ? "Could not refresh your meetings." : "Could not load your meetings."}</p>
+    <div role="alert" className={`rounded-[4px] border border-mark-unsaid-line bg-mark-unsaid p-4 ${hasList ? "mb-4" : ""}`}>
+      <p className="font-semibold text-mark-unsaid-ink">{hasList ? "Could not refresh your meetings." : "Could not load your meetings."}</p>
       <p className="mt-0.5 text-[0.9375rem]">{message}</p>
       <p className="mt-1 text-[0.9375rem] text-ink-soft">{hasList ? "The list below is from a moment ago." : "Retrying in the background."}</p>
-      <Button variant="petrol" className="mt-3 !min-h-11" onClick={onRetry}>
+      <Button variant="primary" className="mt-3 !min-h-11" onClick={onRetry}>
         Try again
       </Button>
     </div>

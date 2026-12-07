@@ -83,7 +83,7 @@ export function LibraryList() {
       {trouble && <LibraryProblem message={trouble} hasList={!!list} onRetry={reload} />}
       {list && list.length === 0 && <LibraryEmpty unreadable={unreadable} />}
       {list && list.length > 0 && unreadable > 0 && (
-        <p role="status" className="mb-3 text-[0.9375rem] text-coral-ink">
+        <p role="status" className="mb-3 text-[0.9375rem] text-mark-unsaid-ink">
           {unreadable} {unreadable === 1 ? "meeting" : "meetings"} could not be read and {unreadable === 1 ? "is" : "are"} not shown.
         </p>
       )}
