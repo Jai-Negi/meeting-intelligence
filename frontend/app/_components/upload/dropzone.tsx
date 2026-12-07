@@ -9,7 +9,7 @@ import { useUploadHealthNote } from "./use-upload-note";
 import { AudioBars } from "./audio-bars";
 import { UploadProgress } from "./upload-progress";
 
-/** The upload desk: a petrol panel with a real button, drag and drop, and bars that fill with the upload. */
+/** The upload desk: a spruce panel with a real button, drag and drop, and bars that fill with the upload. */
 export function Dropzone() {
   const state = useUploadState();
   const { provider, note, unreachable, retry } = useUploadHealthNote();
@@ -52,7 +52,7 @@ export function Dropzone() {
         id="upload"
         aria-labelledby="upload-h"
         data-over={over || undefined}
-        className="a-panel on-petrol"
+        className="a-panel on-primary"
         onDragEnter={(e) => {
           e.preventDefault();
           depth.current += 1;
@@ -73,7 +73,7 @@ export function Dropzone() {
               <h2 id="upload-h" className="text-[1.75rem] leading-tight font-[650] tracking-[-0.015em]">
                 {over ? "Drop to upload" : "Upload a meeting"}
               </h2>
-              <p className="mt-1.5 max-w-[44ch] text-on-petrol-soft">
+              <p className="mt-1.5 max-w-[44ch] text-on-primary-soft">
                 {over
                   ? "Let go to start the upload."
                   : "We transcribe the recording and write up what was agreed."}
@@ -94,21 +94,21 @@ export function Dropzone() {
                 <button
                   type="button"
                   onClick={() => input.current?.click()}
-                  className="press inline-flex min-h-12 items-center rounded-[4px] bg-lemon px-5 text-base font-semibold text-ink active:scale-[0.97]"
+                  className="press inline-flex min-h-12 items-center rounded-[4px] bg-on-primary px-5 text-base font-semibold text-primary-deep active:scale-[0.97]"
                 >
                   Choose a recording
                 </button>
-                <span className="text-on-petrol-soft">or drop it here</span>
+                <span className="text-on-primary-soft">or drop it here</span>
               </div>
               {unreachable && (
                 <p role="status" className="mt-4 text-[0.9375rem]">
                   The server cannot be reached right now. You can still try to upload.{" "}
-                  <button type="button" onClick={retry} className="inline-flex min-h-11 items-center font-semibold text-lemon underline underline-offset-4">
+                  <button type="button" onClick={retry} className="inline-flex min-h-11 items-center font-semibold text-on-primary underline underline-offset-4">
                     Check again
                   </button>
                 </p>
               )}
-              <p className="mt-4 text-[0.8125rem] text-on-petrol-soft">
+              <p className="mt-4 text-[0.8125rem] text-on-primary-soft">
                 Accepted: {formatList(extensions)}.{limit ? ` ${limit}` : ""}
                 {note ? ` ${note}.` : ""}
               </p>
@@ -121,8 +121,8 @@ export function Dropzone() {
       </section>
       {multi && <p className="mt-2 text-[0.9375rem] text-ink-soft">{multi}</p>}
       {state.phase === "error" && (
-        <div role="alert" className="mt-3 rounded-[4px] border border-[#e9b4a8] bg-[#fff1ed] p-3 text-[0.9375rem]">
-          <p className="font-semibold text-coral-ink" title={state.file.name}>
+        <div role="alert" className="mt-3 rounded-[4px] border border-l-[3px] border-mark-unsaid-line border-l-mark-unsaid-ink bg-mark-unsaid p-3 text-[0.9375rem]">
+          <p className="font-semibold text-mark-unsaid-ink" title={state.file.name}>
             {state.unsure ? "Not sure this uploaded: " : "Could not upload "}{truncateMiddle(state.file.name, 40)}
           </p>
           <p className="mt-0.5">{state.message}</p>
@@ -132,7 +132,7 @@ export function Dropzone() {
               <button
                 type="button"
                 onClick={() => window.dispatchEvent(new Event("library:reload"))}
-                className="press min-h-11 rounded-[4px] border border-line bg-surface px-4 font-semibold active:scale-[0.97]"
+                className="press min-h-11 rounded-[4px] border border-line-strong bg-surface px-4 font-semibold active:scale-[0.97]"
               >
                 Check my meetings
               </button>
@@ -141,7 +141,7 @@ export function Dropzone() {
               <button
                 type="button"
                 onClick={() => void startUpload(state.file)}
-                className="press min-h-11 rounded-[4px] bg-petrol px-4 font-semibold text-on-petrol active:scale-[0.97]"
+                className="press min-h-11 rounded-[4px] bg-primary px-4 font-semibold text-on-primary active:scale-[0.97]"
               >
                 Try again
               </button>
@@ -149,7 +149,7 @@ export function Dropzone() {
             <button
               type="button"
               onClick={() => resetUpload()}
-              className="press min-h-11 rounded-[4px] border border-line bg-surface px-4 font-semibold active:scale-[0.97]"
+              className="press min-h-11 rounded-[4px] border border-line-strong bg-surface px-4 font-semibold active:scale-[0.97]"
             >
               Dismiss
             </button>
