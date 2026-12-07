@@ -25,7 +25,7 @@ export function ConfirmReplace({
     >
       <p className="font-semibold">Replace your edits with a new draft?</p>
       <div className="mt-2 flex flex-wrap gap-2">
-        <button ref={keepRef} type="button" onClick={onKeep} className="press min-h-11 rounded-[4px] border border-line bg-surface px-4 font-semibold active:scale-[0.97]">
+        <button ref={keepRef} type="button" onClick={onKeep} className="press min-h-11 rounded-[4px] border border-line-strong bg-surface px-4 font-semibold active:scale-[0.97]">
           Keep my edits
         </button>
         <Button variant="quiet" className="!min-h-11" onClick={onReplace}>
@@ -54,11 +54,11 @@ export function RestoreNote({ previous, onRestore }: { previous: boolean; onRest
 
 export function EmailError({ message, hasDraft, onRetry }: { message: string; hasDraft: boolean; onRetry: () => void }) {
   return (
-    <div role="alert" className="mt-3 max-w-[70ch] rounded-[4px] border border-[#e9b4a8] bg-[#fff1ed] p-3 text-[0.9375rem]">
+    <div role="alert" className="mt-3 max-w-[70ch] rounded-[4px] border border-mark-unsaid-line bg-mark-unsaid p-3 text-[0.9375rem]">
       {/* The server's own message already says what failed. */}
-      <p className="font-semibold text-coral-ink">{message}</p>
+      <p className="font-semibold text-mark-unsaid-ink">{message}</p>
       {hasDraft && <p className="text-ink-soft">The draft above has not been changed.</p>}
-      <Button variant="petrol" className="mt-2 !min-h-11" onClick={onRetry}>
+      <Button variant="primary" className="mt-2 !min-h-11" onClick={onRetry}>
         Try again
       </Button>
     </div>
