@@ -24,17 +24,17 @@ export function UploadProgress({ file, loaded, total, onCancel }: Props) {
         aria-valuemax={100}
         aria-valuenow={saving ? undefined : percent}
         aria-valuetext={saving ? "Saving the recording" : `${percent} percent`}
-        className="mt-4 h-2 overflow-hidden rounded-[2px] bg-petrol-deep"
+        className="mt-4 h-2 overflow-hidden rounded-[2px] bg-primary-deep"
       >
-        <div className={`h-full bg-lemon ${saving ? "a-saving" : ""}`} style={{ width: saving ? "100%" : `${percent}%` }} />
+        <div className={`h-full bg-on-primary ${saving ? "a-saving" : ""}`} style={{ width: saving ? "100%" : `${percent}%` }} />
       </div>
-      <p className="clock mt-3 text-[0.9375rem] text-on-petrol-soft">
+      <p className="clock mt-3 text-[0.9375rem] text-on-primary-soft">
         {saving ? "Saving the recording" : `Uploading ${percent} percent, ${formatBytes(loaded)} of ${formatBytes(total)}`}
       </p>
       <button
         type="button"
         onClick={onCancel}
-        className="press mt-4 inline-flex min-h-11 items-center rounded-[4px] border border-on-petrol-soft px-4 text-[0.9375rem] font-semibold active:scale-[0.97]"
+        className="press mt-4 inline-flex min-h-11 items-center rounded-[4px] border border-on-primary-soft px-4 text-[0.9375rem] font-semibold active:scale-[0.97]"
       >
         Cancel
       </button>
