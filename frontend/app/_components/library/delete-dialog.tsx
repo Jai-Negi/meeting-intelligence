@@ -55,7 +55,7 @@ export function DeleteDialog({ target, onClose, onDeleted }: Props) {
         This removes the transcript, results and the saved recording. This cannot be undone.
       </p>
       {error && (
-        <p role="alert" className="mt-3 rounded-[4px] border border-[#e9b4a8] bg-[#fff1ed] p-3 text-[0.9375rem] text-coral-ink">
+        <p role="alert" className="mt-3 rounded-[4px] border border-mark-unsaid-line bg-mark-unsaid p-3 text-[0.9375rem] text-mark-unsaid-ink">
           {error}
         </p>
       )}
@@ -64,7 +64,7 @@ export function DeleteDialog({ target, onClose, onDeleted }: Props) {
           type="button"
           autoFocus
           onClick={close}
-          className="press min-h-11 rounded-[4px] border border-line bg-surface px-4 font-semibold active:scale-[0.97]"
+          className="press min-h-11 rounded-[4px] border border-line-strong bg-surface px-4 font-semibold active:scale-[0.97]"
         >
           Cancel
         </button>
