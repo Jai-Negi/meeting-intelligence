@@ -1,0 +1,665 @@
+/*
+ * The scroll story.
+ *
+ * Two layouts from one markup:
+ *   1. The static sequence (base rules). Six scenes, each with a caption and a window at its end state.
+ *      Used on phones, under reduced motion and without JavaScript. Nothing moves.
+ *   2. The pinned story (the media query near the end). One sticky stage, one live window. The scroll
+ *      driver turns scroll into scene progress (--s1 to --s6) and camera numbers and writes each one only
+ *      on the elements that use it. Only transform and opacity change while scrolling.
+ *
+ * Scene progress: --s1 to --s6 are 0 to 1 inside each sixth of the scroll. In the static layout every
+ * scene sets --p to the end of its own sixth, so the same rules draw the end state.
+ *
+ * 3D rule: the camera, the window, the pane, the rows and the rows' parents use transform-style:
+ * preserve-3d. None of them may use overflow, filter, mix-blend-mode, isolation or an opacity below 1
+ * while a row is lifted, because each flattens the 3D scene.
+ */
+
+.story {
+  background: var(--stage);
+  color: var(--on-stage);
+  overflow-x: clip;
+}
+
+/*
+ * Registered numbers. Scene progress is inherited so a driven element's children see it; the camera
+ * values and --p are not, so writing them never restyles the window's contents.
+ */
+@property --s1 { syntax: "<number>"; inherits: true; initial-value: 0; }
+@property --s2 { syntax: "<number>"; inherits: true; initial-value: 0; }
+@property --s3 { syntax: "<number>"; inherits: true; initial-value: 0; }
+@property --s4 { syntax: "<number>"; inherits: true; initial-value: 0; }
+@property --s5 { syntax: "<number>"; inherits: true; initial-value: 0; }
+@property --s6 { syntax: "<number>"; inherits: true; initial-value: 0; }
+@property --p { syntax: "<number>"; inherits: false; initial-value: 0; }
+@property --rx { syntax: "<number>"; inherits: false; initial-value: 0; }
+@property --ry { syntax: "<number>"; inherits: false; initial-value: 0; }
+@property --sc { syntax: "<number>"; inherits: false; initial-value: 0.96; }
+@property --tx { syntax: "<number>"; inherits: false; initial-value: 0; }
+@property --ty { syntax: "<number>"; inherits: false; initial-value: 0.02; }
+
+/* Static layout: each scene computes its own end-state progress from --end. The pinned layout
+   does not use this (it sets --p to 0 here); the driver writes --s1 to --s6 on the elements that use them. */
+.story-scene {
+  --s1: clamp(0, calc(var(--p) * 6), 1);
+  --s2: clamp(0, calc(var(--p) * 6 - 1), 1);
+  --s3: clamp(0, calc(var(--p) * 6 - 2), 1);
+  --s4: clamp(0, calc(var(--p) * 6 - 3), 1);
+  --s5: clamp(0, calc(var(--p) * 6 - 4), 1);
+  --s6: clamp(0, calc(var(--p) * 6 - 5), 1);
+}
+
+/* ------------------------------------------------------------------------------------------------
+   The static sequence
+   ------------------------------------------------------------------------------------------------ */
+
+.story-track {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  max-width: 1200px;
+  margin: 0 auto;
+  padding: 2rem 1.25rem 3rem;
+}
+
+.story-pin,
+.story-stage,
+.story-scenes {
+  display: contents;
+}
+
+.story-anchor {
+  order: 11;
+  height: 0;
+}
+
+.story-head {
+  order: 0;
+  padding-bottom: 1.25rem;
+}
+
+.story-head h2 {
+  margin: 0;
+  font-size: 0.875rem;
+  font-weight: 650;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+  color: var(--on-stage-soft);
+}
+
+.story-ticks,
+.story-annot {
+  display: none;
+}
+
+.story-scene {
+  --p: var(--end);
+  display: grid;
+  gap: 1.25rem 2.5rem;
+  align-content: start;
+  padding: 2rem 0;
+  border-top: 1px solid var(--stage-line);
+}
+
+.story-scene[data-scene="1"] { order: 2; }
+.story-scene[data-scene="2"] { order: 4; }
+.story-scene[data-scene="3"] { order: 6; }
+.story-scene[data-scene="4"] { order: 8; }
+.story-scene[data-scene="5"] { order: 10; }
+.story-scene[data-scene="6"] { order: 12; }
+
+@media (min-width: 1024px) {
+  .story-scene {
+    grid-template-columns: minmax(0, 4fr) minmax(0, 8fr);
+    align-items: center;
+    padding: 3rem 0;
+  }
+  .story-scene .story-cap {
+    grid-column: 1;
+    grid-row: 1;
+  }
+  .story-scene .story-persp {
+    grid-column: 2;
+    grid-row: 1 / span 2;
+  }
+  .story-scene[data-scene="6"] {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}
+
+.story-cap {
+  margin: 0;
+  font-size: 1.375rem;
+  line-height: 1.25;
+  font-weight: 600;
+  letter-spacing: -0.01em;
+  text-wrap: balance;
+}
+
+.story-persp {
+  container-type: inline-size;
+  width: 100%;
+  max-width: 44rem;
+  margin-inline: auto;
+}
+
+.story-cam {
+  transform-style: preserve-3d;
+}
+
+/* The window, as flowing content. */
+.story-win {
+  display: grid;
+  gap: 0.75rem;
+  padding: 0.875rem;
+  border: 1px solid var(--stage-line);
+  border-radius: 6px;
+  background: var(--surface);
+  color: var(--ink);
+  font-family: var(--font-wrote);
+  font-size: 0.9375rem;
+  line-height: 1.4;
+}
+
+.sw-strip,
+.sw-slot,
+.sw-ghost,
+.sw-conn,
+.sw-scan,
+.sw-head {
+  display: none;
+}
+
+.sw-body {
+  display: grid;
+  gap: 0.75rem 1rem;
+}
+
+@media (min-width: 640px) {
+  .story-win[data-scene="3"] .sw-body,
+  .story-win[data-scene="4"] .sw-body,
+  .story-win[data-scene="5"] .sw-body {
+    grid-template-columns: minmax(0, 5fr) minmax(0, 6fr);
+    align-items: start;
+  }
+}
+
+.sw-rail {
+  display: grid;
+  gap: 0.5rem;
+  align-content: start;
+}
+
+.sw-pane,
+.sw-view,
+.sw-transcript,
+.sw-rows {
+  display: grid;
+  gap: 0.5rem;
+  align-content: start;
+}
+
+/* Which parts each static scene needs. The pinned window shows everything, so these apply only to the static layout. */
+@media (max-width: 56.24rem), (max-height: 44.99rem), (prefers-reduced-motion: reduce), (scripting: none), (scripting: initial-only) {
+  .story-win[data-scene="1"] .sw-rail,
+  .story-win[data-scene="1"] .sw-rows,
+  .story-win[data-scene="1"] .sw-email,
+  .story-win[data-scene="2"] .sw-rail,
+  .story-win[data-scene="2"] .sw-email,
+  .story-win[data-scene="3"] .sw-player,
+  .story-win[data-scene="3"] .sw-email,
+  .story-win[data-scene="3"] .sw-card[data-k="2"],
+  .story-win[data-scene="3"] .sw-flag,
+  .story-win[data-scene="4"] .sw-player,
+  .story-win[data-scene="4"] .sw-email,
+  .story-win[data-scene="4"] .sw-card[data-k="0"],
+  .story-win[data-scene="4"] .sw-card[data-k="1"],
+  .story-win[data-scene="5"] .sw-transcript,
+  .story-win[data-scene="5"] .sw-card[data-k="0"],
+  .story-win[data-scene="5"] .sw-card[data-k="1"],
+  .story-win[data-scene="2"] .sw-file,
+  .story-win[data-scene="2"] .sw-row[data-k="1"],
+  .story-win[data-scene="5"] .sw-card-meta,
+  .story-win[data-scene="2"] .sw-row[data-k="2"],
+  .story-win[data-scene="2"] .sw-row[data-k="3"],
+  .story-win[data-scene="3"] .sw-row[data-k="2"],
+  .story-win[data-scene="3"] .sw-row[data-k="3"],
+  .story-win[data-scene="4"] .sw-row[data-k="0"],
+  .story-win[data-scene="4"] .sw-row[data-k="1"],
+  .story-win[data-scene="4"] .sw-row[data-k="3"] {
+    display: none;
+  }
+}
+
+/* The same hiding when the pinned layout has been switched off (data-static). */
+.story[data-static] {
+  .story-win[data-scene="1"] .sw-rail,
+  .story-win[data-scene="1"] .sw-rows,
+  .story-win[data-scene="1"] .sw-email,
+  .story-win[data-scene="2"] .sw-rail,
+  .story-win[data-scene="2"] .sw-email,
+  .story-win[data-scene="3"] .sw-player,
+  .story-win[data-scene="3"] .sw-email,
+  .story-win[data-scene="3"] .sw-card[data-k="2"],
+  .story-win[data-scene="3"] .sw-flag,
+  .story-win[data-scene="4"] .sw-player,
+  .story-win[data-scene="4"] .sw-email,
+  .story-win[data-scene="4"] .sw-card[data-k="0"],
+  .story-win[data-scene="4"] .sw-card[data-k="1"],
+  .story-win[data-scene="5"] .sw-transcript,
+  .story-win[data-scene="5"] .sw-card[data-k="0"],
+  .story-win[data-scene="5"] .sw-card[data-k="1"],
+  .story-win[data-scene="2"] .sw-file,
+  .story-win[data-scene="2"] .sw-row[data-k="1"],
+  .story-win[data-scene="5"] .sw-card-meta,
+  .story-win[data-scene="2"] .sw-row[data-k="2"],
+  .story-win[data-scene="2"] .sw-row[data-k="3"],
+  .story-win[data-scene="3"] .sw-row[data-k="2"],
+  .story-win[data-scene="3"] .sw-row[data-k="3"],
+  .story-win[data-scene="4"] .sw-row[data-k="0"],
+  .story-win[data-scene="4"] .sw-row[data-k="1"],
+  .story-win[data-scene="4"] .sw-row[data-k="3"] {
+    display: none;
+  }
+}
+
+/* Player: the recording as a file card with its waveform. */
+.sw-player {
+  border: 1px solid var(--line);
+  border-radius: 4px;
+  background: var(--surface-sunk);
+  padding: 0.625rem 0.75rem;
+}
+
+.sw-file {
+  display: flex;
+  justify-content: space-between;
+  gap: 0.75rem;
+  font-size: 0.8125rem;
+  color: var(--ink-soft);
+  overflow-wrap: anywhere;
+}
+
+.sw-wave {
+  position: relative;
+  height: 2.25rem;
+  margin-top: 0.375rem;
+}
+
+/*
+ * Three identical rows of bars stacked: faint, "read" and "played". The read and played rows are
+ * revealed with clip-path from the scene progress, so no bar has its own changing style (a changing
+ * opacity on each bar makes the browser lay the strip out again on every frame).
+ */
+.sw-bars {
+  position: absolute;
+  inset: 0;
+  display: flex;
+  align-items: center;
+  gap: 2px;
+}
+
+.sw-bars i {
+  flex: 1;
+  border-radius: 1px;
+  background: var(--primary);
+}
+
+.sw-bars[data-l="a"] {
+  opacity: 0.2;
+}
+
+.sw-bars[data-l="b"] {
+  --f1: clamp(0, calc((var(--s1) - 0.4) / 0.55), 1);
+  opacity: 0.45;
+  clip-path: inset(0 calc((1 - var(--f1)) * 100%) 0 0);
+}
+
+.sw-bars[data-l="c"] {
+  --ph: clamp(0, calc((var(--s2) - 0.1) / 0.8), 1);
+  clip-path: inset(0 calc((1 - var(--ph)) * 100%) 0 0);
+}
+
+/* Transcript rows. */
+.sw-row {
+  --t: clamp(0, calc((var(--s2) - 0.1 - 0.8 * var(--f)) / 0.08), 1);
+  display: grid;
+  grid-template-columns: 2.5rem minmax(0, 1fr);
+  gap: 0.5rem;
+  margin: 0;
+  padding-top: 0.5rem;
+  border-top: 1px solid var(--line);
+  opacity: var(--t);
+  transform: translateY(calc((1 - var(--t)) * 6px));
+}
+
+/* Only the two marked rows lift, so only they need a 3D transform. */
+.sw-row[data-k="0"],
+.sw-row[data-k="1"] {
+  transform: translate3d(0, calc((1 - var(--t)) * 6px), calc(var(--lift, 0) * 24px));
+}
+
+.sw-row[data-k="0"] {
+  --lift: calc(clamp(0, calc((var(--s3) - 0.2) / 0.15), 1) - clamp(0, calc((var(--s3) - 0.8) / 0.15), 1));
+}
+
+.sw-row[data-k="1"] {
+  --lift: calc(clamp(0, calc((var(--s3) - 0.45) / 0.15), 1) - clamp(0, calc((var(--s3) - 0.8) / 0.15), 1));
+}
+
+.sw-time {
+  font-size: 0.8125rem;
+  color: var(--ink-faint);
+  padding-top: 0.15rem;
+}
+
+.sw-said {
+  font-size: 1rem;
+  line-height: 1.5;
+}
+
+/* A marked phrase: the wash and the rule grow with scaleX, so only transform changes. */
+.sw-mk {
+  --w: clamp(0, calc((var(--s3) - 0.05) / 0.2), 1);
+  --wash: var(--mark-action);
+  --rule: var(--mark-action-ink);
+  /* Static layout: an ordinary background, so a phrase that wraps still gets its wash on every line. */
+  background: var(--wash);
+  border-bottom: 1.5px solid var(--rule);
+  box-decoration-break: clone;
+  -webkit-box-decoration-break: clone;
+  padding: 0 0.15em;
+  border-radius: 2px;
+}
+
+.sw-mk[data-k="1"] {
+  --w: clamp(0, calc((var(--s3) - 0.3) / 0.2), 1);
+}
+
+.sw-mk[data-kind="decision"] {
+  --wash: var(--mark-decision);
+  --rule: var(--mark-decision-ink);
+}
+
+.sw-mk svg {
+  margin-right: 0.3em;
+  color: var(--rule);
+  opacity: var(--w);
+}
+
+/* Cards in the results rail. */
+.sw-card {
+  --shell: clamp(0, calc((var(--s3) - 0.2) / 0.15), 1);
+  --txt: clamp(0, calc((var(--s3) - 0.75) / 0.08), 1);
+  --kind: var(--mark-action-ink);
+  position: relative;
+  display: grid;
+  gap: 0.15rem;
+  padding: 0.5rem 0.75rem;
+  border: 1px solid var(--line);
+  border-left: 3px solid var(--kind);
+  border-radius: 3px;
+  background: var(--surface);
+  opacity: var(--shell);
+  transform: translateX(calc((1 - var(--shell)) * -8px));
+}
+
+.sw-card[data-k="1"] {
+  --shell: clamp(0, calc((var(--s3) - 0.45) / 0.15), 1);
+  --txt: clamp(0, calc((var(--s3) - 0.85) / 0.08), 1);
+}
+
+.sw-card[data-k="2"] {
+  --shell: clamp(0, calc((var(--s3) - 0.7) / 0.25), 1);
+  --txt: 1;
+  --ring: clamp(0, calc((var(--s4) - 0.1) / 0.1), 1);
+}
+
+.sw-card[data-kind="decision"] {
+  --kind: var(--mark-decision-ink);
+}
+
+.sw-card[data-k="2"]::after {
+  content: "";
+  position: absolute;
+  inset: -3px;
+  border: 2px solid var(--mark-unsaid-ink);
+  border-radius: 5px;
+  opacity: var(--ring);
+  pointer-events: none;
+}
+
+.sw-card-label {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.4em;
+  font-size: 0.8125rem;
+  font-weight: 650;
+  color: var(--kind);
+}
+
+.sw-card-text {
+  display: grid;
+  gap: 0.1rem;
+  opacity: var(--txt);
+}
+
+.sw-card-title {
+  font-weight: 600;
+  line-height: 1.3;
+}
+
+.sw-card-meta {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.25rem 0.875rem;
+  font-size: 0.8125rem;
+  color: var(--ink-soft);
+}
+
+/* The owner the app wrote and the meeting never said. */
+.sw-owner {
+  --ow: clamp(0, calc((var(--s4) - 0.7) / 0.1), 1);
+  position: relative;
+  z-index: 0;
+  color: var(--mark-unsaid-ink);
+  font-weight: 600;
+}
+
+.sw-owner::before {
+  content: "";
+  position: absolute;
+  inset: -0.1em -0.25em;
+  z-index: -1;
+  background: var(--mark-unsaid);
+  border-bottom: 1.5px solid var(--mark-unsaid-ink);
+  transform-origin: left center;
+  transform: scaleX(var(--ow));
+}
+
+.sw-flag {
+  --fl: clamp(0, calc((var(--s4) - 0.78) / 0.17), 1);
+  display: flex;
+  gap: 0.5rem;
+  padding: 0.5rem 0.75rem;
+  border: 1px solid var(--mark-unsaid-line);
+  border-left: 3px solid var(--mark-unsaid-ink);
+  border-radius: 3px;
+  background: var(--mark-unsaid);
+  color: var(--mark-unsaid-ink);
+  font-size: 0.8125rem;
+  line-height: 1.35;
+  opacity: var(--fl);
+  transform: translateY(calc((1 - var(--fl)) * 6px));
+}
+
+.sw-flag svg {
+  margin-top: 0.1rem;
+}
+
+.sw-flag strong {
+  display: block;
+  font-weight: 650;
+}
+
+.sw-flag span span {
+  color: var(--ink);
+}
+
+/* Email sheet. */
+.sw-email {
+  --sh: clamp(0, calc((var(--s5) - 0.1) / 0.2), 1);
+  border: 1px solid var(--line-strong);
+  border-radius: 4px;
+  background: var(--surface);
+  padding: 0.75rem;
+  display: grid;
+  gap: 0.5rem;
+  opacity: var(--sh);
+}
+
+.sw-subject {
+  --t: clamp(0, calc((var(--s5) - 0.22) / 0.06), 1);
+  margin: 0;
+  padding-bottom: 0.5rem;
+  border-bottom: 1px solid var(--line-strong);
+  font-weight: 650;
+  opacity: var(--t);
+}
+
+.sw-letter {
+  display: grid;
+  gap: 0.15rem;
+  font-size: 0.875rem;
+}
+
+.sw-letter p {
+  --t: clamp(0, calc((var(--s5) - 0.25 - 0.05 * var(--i)) / 0.06), 1);
+  margin: 0;
+  opacity: var(--t);
+  transform: translateY(calc((1 - var(--t)) * 4px));
+}
+
+.sw-letter p:empty {
+  height: 0.5rem;
+}
+
+.sw-actions {
+  --t: clamp(0, calc((var(--s5) - 0.85) / 0.15), 1);
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.5rem;
+  opacity: var(--t);
+}
+
+.sw-actions span {
+  padding: 0.3rem 0.65rem;
+  border: 1px solid var(--line-strong);
+  border-radius: 4px;
+  font-size: 0.8125rem;
+  font-weight: 600;
+}
+
+.sw-actions span[data-primary] {
+  border-color: var(--primary);
+  background: var(--primary);
+  color: var(--on-primary);
+}
+
+/* Proof figures. */
+.story-proof {
+  display: grid;
+  gap: 1.25rem;
+  justify-items: start;
+}
+
+.story-figs {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 9.5rem), 1fr));
+  gap: 1.25rem 1.5rem;
+  width: 100%;
+  margin: 0;
+}
+
+.story-fig {
+  --c: clamp(0, calc((var(--s6) - 0.3 - 0.03 * var(--k)) / 0.25), 1);
+  --t: clamp(0, calc((var(--s6) - 0.3 - 0.03 * var(--k)) / 0.2), 1);
+  display: grid;
+  gap: 0.25rem;
+  align-content: start;
+  padding-top: 0.75rem;
+  border-top: 1px solid var(--stage-line);
+  opacity: var(--t);
+  transform: translateY(calc((1 - var(--t)) * 8px));
+}
+
+.story-fig[data-weakest] {
+  border-top: 2px solid var(--mark-unsaid-line);
+}
+
+.story-fig dt {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.25rem 0.4rem;
+  font-size: 0.875rem;
+  color: var(--on-stage-soft);
+}
+
+.story-fig[data-weakest] dt svg {
+  color: var(--mark-unsaid);
+}
+
+.story-weak {
+  color: var(--mark-unsaid);
+}
+
+.story-fig dd {
+  margin: 0;
+  font-size: 1.5rem;
+  line-height: 1.2;
+  font-weight: 650;
+  letter-spacing: -0.02em;
+  color: var(--on-stage);
+}
+
+.story-odo {
+  display: none;
+}
+
+.story-note {
+  margin: 0;
+  font-size: 0.9375rem;
+  color: var(--on-stage-soft);
+}
+
+/* The evaluation link sits just after the story, on the page ground, so it is a normal link in context. */
+.story-after {
+  background: var(--ground);
+  color: var(--ink);
+}
+
+.story-after .story-link {
+  display: inline-flex;
+  min-height: 2.75rem;
+  align-items: center;
+  font-weight: 600;
+  color: var(--ink);
+  text-decoration: underline;
+  text-decoration-thickness: 2px;
+  text-underline-offset: 6px;
+}
+
+/* ------------------------------------------------------------------------------------------------
+   The pinned story. Wide screens, motion allowed, JavaScript on.
+   ------------------------------------------------------------------------------------------------ */
+
+@media (forced-colors: active) {
+  .story-win,
+  .sw-card,
+  .sw-flag,
+  .sw-mk::before {
+    border: 1px solid CanvasText;
+  }
+}
