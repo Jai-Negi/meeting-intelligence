@@ -1,0 +1,717 @@
+/*
+ * The pinned story: one sticky stage and one live window, driven by the scroll driver.
+ * Applies on wide, tall screens (in rem, so larger text falls back too) with motion allowed and
+ * JavaScript on, and never when the section carries data-static (the driver or its loader failed).
+ * Everything is nested under .story:not([data-static]) so one attribute switches it all off.
+ * The window's own layout (sizes in cqw) is in the second half of this file.
+ */
+
+@media (min-width: 56.25rem) and (min-height: 45rem) and (prefers-reduced-motion: no-preference) and (scripting: enabled) {
+  .story:not([data-static]) {
+    overflow: clip;
+
+
+  .story-track {
+    display: block;
+    max-width: none;
+    margin: 0;
+    padding: 0;
+    height: 640svh;
+  }
+
+  .story-anchor {
+    position: absolute;
+    top: calc((100% - 100svh) * 0.99);
+    left: 0;
+  }
+
+  .story-pin {
+    display: block;
+    position: sticky;
+    top: 0;
+    height: 100svh;
+  }
+
+  .story-stage {
+    --p: 0;
+    --W: min(1040px, 88vw, calc((100svh - 10.5rem) * 1.6));
+    --edge: calc(50% - var(--W) / 2);
+    display: block;
+    position: relative;
+    height: 100%;
+    overflow: clip;
+    background: var(--stage);
+  }
+
+  .story-stage::after {
+    content: "";
+    position: absolute;
+    inset: auto 0 0 0;
+    z-index: 5;
+    height: 104px;
+    background: var(--stage);
+  }
+
+  .story-scenes {
+    display: block;
+  }
+
+  .story-scene {
+    --p: 0;
+    display: contents;
+    padding: 0;
+    border: 0;
+  }
+
+  .story-head {
+    position: absolute;
+    inset: 0 0 auto 0;
+    z-index: 5;
+    height: 64px;
+    padding: 0 var(--edge);
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    background: var(--stage);
+  }
+
+  .story-ticks {
+    display: flex;
+    gap: 6px;
+  }
+
+  .story-ticks i:nth-child(2) { --s1: var(--s2); }
+  .story-ticks i:nth-child(3) { --s1: var(--s3); }
+  .story-ticks i:nth-child(4) { --s1: var(--s4); }
+  .story-ticks i:nth-child(5) { --s1: var(--s5); }
+  .story-ticks i:nth-child(6) { --s1: var(--s6); }
+
+  .story-ticks i {
+    width: 22px;
+    height: 2px;
+    background: var(--on-stage);
+    opacity: calc(0.25 + 0.75 * var(--s1));
+  }
+
+  /* The camera. */
+  .story-scene:not([data-scene="1"]) .story-persp {
+    display: none;
+  }
+
+  .story-persp {
+    position: absolute;
+    z-index: 1;
+    top: 64px;
+    left: 50%;
+    width: var(--W);
+    max-width: none;
+    height: calc(100% - 168px);
+    margin-left: calc(var(--W) / -2);
+    display: flex;
+    align-items: center;
+    perspective: 1600px;
+    perspective-origin: 50% 42%;
+  }
+
+  .story-cam {
+    width: 100%;
+    transform: translate3d(calc(var(--tx) * 100cqw), calc(var(--ty) * 100cqw), 0) rotateX(calc(var(--rx) * 1deg))
+      rotateY(calc(var(--ry) * 1deg)) scale(var(--sc));
+  }
+
+  /* Captions: one per scene, crossfading across the middle of its sixth. */
+  .story-cap {
+    --cs: var(--s1);
+    position: absolute;
+    z-index: 6;
+    left: var(--edge);
+    bottom: 34px;
+    max-width: calc(var(--W) * 0.6);
+    font-size: clamp(1.125rem, 0.6vw + 0.95rem, 1.5rem);
+    opacity: calc(clamp(0, calc(var(--cs) * 3), 1) * (1 - clamp(0, calc((var(--cs) - 0.7) * 4), 1)));
+    transform: translateY(calc((1 - clamp(0, calc(var(--cs) * 3), 1)) * 6px));
+  }
+
+  .story-scene[data-scene="1"] .story-cap {
+    opacity: calc(1 - clamp(0, calc((var(--s1) - 0.7) * 4), 1));
+    transform: none;
+  }
+
+  .story-scene[data-scene="2"] .story-cap { --cs: var(--s2); }
+  .story-scene[data-scene="3"] .story-cap { --cs: var(--s3); }
+  .story-scene[data-scene="4"] .story-cap { --cs: var(--s4); }
+  .story-scene[data-scene="5"] .story-cap { --cs: var(--s5); }
+  .story-scene[data-scene="6"] .story-cap {
+    --cs: var(--s6);
+    opacity: clamp(0, calc(var(--s6) * 3), 1);
+  }
+
+  .story-annot {
+    position: absolute;
+    z-index: 6;
+    top: 88px;
+    right: calc(var(--edge) + 0.5rem);
+    margin: 0;
+    padding: 0.375rem 0.75rem;
+    border: 1px solid var(--stage-line);
+    border-radius: 4px;
+    background: var(--stage-raised);
+    color: var(--on-stage);
+    font-size: 0.8125rem;
+    font-weight: 600;
+    font-variant-numeric: tabular-nums;
+    opacity: calc(clamp(0, calc((var(--s4) - 0.15) / 0.1), 1) * (1 - clamp(0, calc(var(--s5) * 10), 1)));
+    transform: translateY(calc((1 - clamp(0, calc((var(--s4) - 0.15) / 0.1), 1)) * 6px));
+  }
+
+  /* The window, drawn from the camera's own width so everything scales as one piece. */
+  .story-win {
+    display: block;
+    position: relative;
+    height: 61cqw;
+    padding: 0;
+    gap: 0;
+    border: 1px solid var(--line);
+    border-radius: 1.2cqw;
+    box-shadow: 0 24px 60px rgb(0 0 0 / 0.45);
+    font-size: max(1.5cqw, 11px);
+    line-height: 1.35;
+    transform-style: preserve-3d;
+  }
+
+  .sw-strip {
+    position: absolute;
+    inset: 0 0 auto 0;
+    height: 5cqw;
+    display: flex;
+    align-items: center;
+    gap: 2cqw;
+    padding: 0 2cqw;
+    border-bottom: 1px solid var(--line);
+    border-radius: 1.2cqw 1.2cqw 0 0;
+    background: var(--surface-sunk);
+    white-space: nowrap;
+  }
+
+  .sw-brand {
+    font-weight: 700;
+  }
+
+  .sw-brand span {
+    padding: 0 0.25em;
+    background: var(--mark-action);
+    border-radius: 2px;
+  }
+
+  .sw-name {
+    color: var(--ink-soft);
+  }
+
+  .sw-tabs {
+    display: flex;
+    gap: 1.4cqw;
+    margin-left: auto;
+    color: var(--ink-soft);
+    font-weight: 500;
+  }
+
+  .sw-tabs span {
+    position: relative;
+    padding: 0.4em 0;
+  }
+
+  .sw-tabs span::after {
+    content: "";
+    position: absolute;
+    inset: auto 0 0 0;
+    height: 2px;
+    background: var(--primary);
+    opacity: 0;
+  }
+
+  .sw-tabs span:nth-child(2)::after {
+    opacity: calc(1 - clamp(0, calc(var(--s5) * 10), 1));
+  }
+
+  .sw-tabs span:nth-child(5)::after {
+    opacity: clamp(0, calc(var(--s5) * 10), 1);
+  }
+
+  .sw-body {
+    display: block;
+    position: absolute;
+    inset: 5cqw 0 0 0;
+    transform-style: preserve-3d;
+  }
+
+  .sw-rail {
+    display: contents;
+  }
+
+  .sw-pane {
+    position: absolute;
+    left: 43.5cqw;
+    top: 2.5cqw;
+    width: 54cqw;
+    height: 51cqw;
+    display: block;
+    border: 1px solid var(--line);
+    border-radius: 0.8cqw;
+    background: var(--surface);
+    transform-style: preserve-3d;
+  }
+
+  .sw-view {
+    position: absolute;
+    inset: 0;
+    display: block;
+    transform-style: preserve-3d;
+  }
+
+  .sw-transcript {
+    opacity: calc(1 - clamp(0, calc(var(--s5) / 0.2), 1));
+  }
+
+  .sw-player {
+    position: absolute;
+    top: 1.5cqw;
+    left: 1.5cqw;
+    right: 1.5cqw;
+    height: 9cqw;
+    padding: 0.9cqw 1.2cqw;
+    border-radius: 0.6cqw;
+    animation: sw-drop 640ms var(--ease-snap) both;
+  }
+
+  .sw-file {
+    font-size: 1em;
+  }
+
+  .sw-wave {
+    position: absolute;
+    inset: 3.6cqw 1.2cqw 1cqw 1.2cqw;
+    height: auto;
+    margin: 0;
+  }
+
+  .sw-bars {
+    gap: 0.35cqw;
+  }
+
+  .sw-bars i {
+    border-radius: 0.1cqw;
+  }
+
+  /* The rows breathe while the file is being read (scene 1 only). */
+  .story-stage[data-reading] .sw-bars {
+    animation: sw-pulse 900ms ease-in-out infinite alternate;
+  }
+
+  .story-stage[data-reading] .sw-bars[data-l="b"] {
+    animation-delay: -300ms;
+  }
+
+  .story-stage[data-reading] .sw-bars[data-l="c"] {
+    animation-delay: -600ms;
+  }
+
+  .sw-head {
+    display: block;
+    position: absolute;
+    inset: -0.4cqw 0;
+    --ph: clamp(0, calc((var(--s2) - 0.1) / 0.8), 1);
+    transform: translateX(calc((var(--ph) - 1) * 100%));
+    opacity: clamp(0, calc(var(--ph) * 40), 1);
+    pointer-events: none;
+  }
+
+  .sw-head::after {
+    content: "";
+    position: absolute;
+    inset: 0 0 0 auto;
+    width: 2px;
+    background: var(--ink);
+  }
+
+  .sw-rows {
+    position: absolute;
+    top: 12cqw;
+    left: 1cqw;
+    right: 1cqw;
+    display: block;
+    transform-style: preserve-3d;
+  }
+
+  /* The results rail while it waits: real section labels over quiet skeleton lines. */
+  .sw-slot {
+    --gone: clamp(0, calc((var(--s3) - 0.12) / 0.08), 1);
+    display: grid;
+    align-content: center;
+    gap: 0.7cqw;
+    position: absolute;
+    left: 2.5cqw;
+    width: 38cqw;
+    height: 7.8cqw;
+    padding: 0.7cqw 1.4cqw;
+    border: 1px solid var(--line);
+    border-radius: 0.5cqw;
+    background: var(--surface);
+    opacity: calc(1 - var(--gone));
+  }
+
+  .sw-slot:nth-of-type(2) {
+    --gone: clamp(0, calc((var(--s3) - 0.37) / 0.08), 1);
+  }
+
+  .sw-slot:nth-of-type(3) {
+    --gone: clamp(0, calc((var(--s3) - 0.62) / 0.08), 1);
+  }
+
+  .sw-slot-label {
+    display: inline-flex;
+    align-items: center;
+    gap: 0.4em;
+    font-weight: 650;
+    color: var(--ink-faint);
+  }
+
+  .sw-slot i {
+    display: block;
+    height: 1cqw;
+    width: 70%;
+    border-radius: 0.3cqw;
+    background: var(--surface-sunk);
+  }
+
+  .sw-slot i + i {
+    width: 45%;
+  }
+
+  .sw-slot:nth-of-type(1) { top: 15.35cqw; }
+  .sw-slot:nth-of-type(2) { top: 24.85cqw; }
+  .sw-slot:nth-of-type(3) { top: 34.35cqw; }
+
+  .sw-rows {
+    background: repeating-linear-gradient(to bottom, var(--line) 0 1px, transparent 1px 9.5cqw);
+    height: 38cqw;
+  }
+
+  .sw-row {
+    border-top: 0;
+    display: grid;
+    grid-template-columns: 5cqw minmax(0, 1fr);
+    gap: 0;
+    height: 9.5cqw;
+    padding-top: 1.5cqw;
+  }
+
+  .sw-row[data-k="0"],
+  .sw-row[data-k="1"] {
+    transform-style: preserve-3d;
+  }
+
+  .sw-time {
+    font-size: 1em;
+    padding-top: 0.2em;
+  }
+
+  .sw-said {
+    font-size: 1em;
+    line-height: 1.4;
+  }
+
+  .sw-mk svg {
+    display: none;
+  }
+
+  .sw-mk {
+    position: relative;
+    z-index: 0;
+    padding: 0;
+    border: 0;
+    border-radius: 0;
+    background: none;
+    white-space: nowrap;
+  }
+
+  .sw-mk::before,
+  .sw-mk::after {
+    content: "";
+    position: absolute;
+    inset: -0.06em -0.18em;
+    z-index: -1;
+    background: var(--wash);
+    border-radius: 2px;
+    transform-origin: left center;
+    transform: scaleX(var(--w));
+  }
+
+  .sw-mk::after {
+    inset: auto -0.18em -0.06em;
+    height: 1.5px;
+    background: var(--rule);
+    border-radius: 0;
+  }
+
+  .sw-scan {
+    --sc: clamp(0, calc((var(--s4) - 0.15) / 0.55), 1);
+    display: block;
+    position: absolute;
+    left: 0;
+    right: 0;
+    top: 6cqw;
+    height: 6cqw;
+    border-bottom: 2px solid var(--primary);
+    background: linear-gradient(to bottom, transparent, rgb(30 58 60 / 0.09));
+    transform: translateY(calc(var(--sc) * 38cqw));
+    opacity: calc(min(1, calc(var(--sc) * 20)) * min(1, calc((1 - var(--sc)) * 20)));
+    pointer-events: none;
+  }
+
+  /* Results rail: cards sit level with the transcript lines they came from. */
+  .sw-card {
+    position: absolute;
+    left: 2.5cqw;
+    width: 38cqw;
+    min-height: 7.8cqw;
+    padding: 0.7cqw 1.4cqw;
+    gap: 0.2cqw;
+    border-radius: 0.5cqw;
+  }
+
+  .sw-card {
+    --e5: calc(var(--s5) * var(--s5) * (3 - 2 * var(--s5)));
+    transform: translate(calc((1 - var(--shell)) * -8px), calc(var(--e5) * -12.5cqw));
+  }
+
+  .sw-card[data-k="0"] { top: 15.35cqw; }
+  .sw-card[data-k="1"] { top: 24.85cqw; }
+  .sw-card[data-k="2"] { top: 34.35cqw; }
+
+  .sw-card-label {
+    font-size: 1em;
+  }
+
+  .sw-card-title {
+    font-size: 1.1em;
+  }
+
+  .sw-card-meta {
+    font-size: 1em;
+    gap: 0 1.2cqw;
+  }
+
+  .sw-flag {
+    position: absolute;
+    left: 2.5cqw;
+    top: 43.85cqw;
+    width: 38cqw;
+    padding: 0.8cqw 1.4cqw;
+    gap: 0.8cqw;
+    border-radius: 0.5cqw;
+    font-size: 1em;
+    --e5: calc(var(--s5) * var(--s5) * (3 - 2 * var(--s5)));
+    transform: translateY(calc((1 - var(--fl)) * 6px + var(--e5) * -12.5cqw));
+  }
+
+  /* The item that travels: a chip that lifts off its source line, then moves into its card. */
+  .sw-ghost {
+    --gt: clamp(0, calc((var(--s3) - 0.3) / 0.45), 1);
+    --gl: clamp(0, calc(var(--gt) / 0.25), 1);
+    --gm: clamp(0, calc((var(--gt) - 0.25) / 0.75), 1);
+    --g: calc(var(--gm) * var(--gm) * (3 - 2 * var(--gm)));
+    --x0: 48.5cqw;
+    --dy: -1.1cqw;
+    --kind: var(--mark-action-ink);
+    --wash: var(--mark-action);
+    display: inline-flex;
+    align-items: center;
+    gap: 0.5cqw;
+    position: absolute;
+    left: 3cqw;
+    top: 17.3cqw;
+    padding: 0.3cqw 0.9cqw 0.3cqw 0.8cqw;
+    border: 1px solid var(--line);
+    border-left: 0.35cqw solid var(--kind);
+    border-radius: 0.5cqw;
+    background: var(--surface);
+    box-shadow: 0 0.8cqw 2cqw rgb(17 20 22 / 0.22);
+    color: var(--ink);
+    font-family: var(--font-said);
+    font-size: 1em;
+    line-height: 1.4;
+    white-space: nowrap;
+    transform: translate3d(
+      calc((1 - var(--g)) * var(--x0)),
+      calc((1 - var(--g)) * var(--dy) - var(--gl) * (1 - var(--g) * var(--g) * var(--g)) * 4.6cqw),
+      calc(var(--gl) * (1 - var(--g)) * 40px)
+    );
+    opacity: calc(min(1, calc(var(--gt) * 1000)) * (1 - clamp(0, calc((var(--gt) - 0.9) * 10), 1)));
+    pointer-events: none;
+  }
+
+  .sw-ghost svg {
+    width: 1.3em;
+    height: 1.3em;
+    color: var(--kind);
+  }
+
+  .sw-ghost span {
+    background: var(--wash);
+    border-bottom: 1.5px solid var(--kind);
+    padding: 0 0.15em;
+  }
+
+  .sw-ghost[data-k="1"] {
+    --gt: clamp(0, calc((var(--s3) - 0.55) / 0.3), 1);
+    --x0: 63.6cqw;
+    --kind: var(--mark-decision-ink);
+    --wash: var(--mark-decision);
+    top: 26.8cqw;
+  }
+
+  .sw-conn {
+    --cn: clamp(0, calc((var(--s3) - 0.75) / 0.25), 1);
+    display: block;
+    position: absolute;
+    left: 40.5cqw;
+    width: 3cqw;
+    height: 0;
+    border-top: 1px solid var(--ink-soft);
+    transform-origin: right center;
+    transform: translate3d(0, 0, 1px) scaleX(var(--cn));
+    opacity: calc(1 - clamp(0, calc(var(--s5) * 10), 1));
+  }
+
+  .sw-conn[data-k="0"] { top: 17.7cqw; }
+  .sw-conn[data-k="1"] { top: 27.2cqw; }
+
+  /* The draft. */
+  .sw-email {
+    position: absolute;
+    inset: 0;
+    display: block;
+    padding: 1.5cqw 2cqw;
+    border: 0;
+    border-radius: 0.8cqw;
+  }
+
+  .sw-subject {
+    padding-bottom: 0.9cqw;
+  }
+
+  .sw-letter {
+    display: block;
+    margin-top: 1cqw;
+    font-size: 1.07em;
+  }
+
+  .sw-letter p:empty {
+    height: 0.9cqw;
+  }
+
+  .sw-actions {
+    position: absolute;
+    inset: auto 2cqw 1.5cqw 2cqw;
+    gap: 1cqw;
+  }
+
+  .sw-actions span {
+    padding: 0.7cqw 1.4cqw;
+    font-size: 1em;
+    border-radius: 0.5cqw;
+  }
+
+  /* Proof figures sit under the pulled-back window. */
+  .story-proof {
+    display: contents;
+  }
+
+  .story-figs {
+    position: absolute;
+    z-index: 6;
+    left: var(--edge);
+    bottom: 128px;
+    width: var(--W);
+    grid-template-columns: repeat(auto-fit, minmax(max(9.5rem, calc((var(--W) - 6rem) / 4)), 1fr));
+    gap: 1rem 2rem;
+  }
+
+  .story-fig dd {
+    font-size: clamp(1.25rem, 0.8vw + 0.9rem, 1.625rem);
+  }
+
+  .story-note {
+    position: absolute;
+    z-index: 6;
+    right: var(--edge);
+    bottom: 40px;
+    max-width: calc(var(--W) * 0.36);
+    text-align: right;
+    font-size: 0.875rem;
+    opacity: clamp(0, calc((var(--s6) - 0.4) / 0.2), 1);
+  }
+
+  /* Count-up as an odometer: fixed cells, one strip of 0 to 9 each, moved with transform only. */
+  .story-n {
+    display: inline-block;
+    width: 1px;
+    height: 1px;
+    margin-right: -1px;
+    overflow: hidden;
+    vertical-align: top;
+    clip-path: inset(50%);
+    white-space: nowrap;
+  }
+
+  .story-odo {
+    display: inline-flex;
+    vertical-align: top;
+    font-variant-numeric: tabular-nums;
+  }
+
+  .story-d {
+    display: block;
+    width: 1ch;
+    height: 1.2em;
+    overflow: clip;
+    font-style: normal;
+    line-height: 1.2em;
+  }
+
+  .story-d::before {
+    content: "0\A 1\A 2\A 3\A 4\A 5\A 6\A 7\A 8\A 9";
+    display: block;
+    white-space: pre;
+    /* Whole digits only, so a paused frame never shows two half digits; the transition rolls between them. */
+    transform: translateY(calc(round(down, var(--c) * var(--d), 1) * -1.2em));
+    transition: transform 160ms var(--ease-snap);
+  }
+
+  .story-stage:focus-within .story-cap {
+    /* Keyboard focus inside the stage never changes what is drawn. */
+    transition: none;
+  }
+  }
+}
+
+
+@keyframes sw-drop {
+  from {
+    opacity: 0;
+    transform: translateY(-90%) scale(0.96);
+  }
+  to {
+    opacity: 1;
+    transform: none;
+  }
+}
+
+@keyframes sw-pulse {
+  from {
+    transform: scaleY(0.8);
+  }
+  to {
+    transform: scaleY(1);
+  }
+}
