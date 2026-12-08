@@ -1,16 +1,13 @@
 import Link from "next/link";
 import type { ComponentProps, ReactNode } from "react";
 
-// "lemon" and "petrol" are the old names, kept for one step while callers move to "primary".
-type Variant = "primary" | "quiet" | "lemon" | "petrol";
+type Variant = "primary" | "quiet";
 
 const BASE =
   "press inline-flex min-h-12 items-center justify-center gap-2 whitespace-nowrap rounded-[4px] px-5 text-base font-semibold leading-none transition-[transform,background-color] duration-[120ms] ease-snap active:scale-[0.97] disabled:cursor-not-allowed disabled:opacity-60";
 
 const VARIANTS: Record<Variant, string> = {
   primary: "bg-primary text-on-primary hover:bg-primary-deep",
-  lemon: "bg-primary text-on-primary hover:bg-primary-deep",
-  petrol: "bg-primary text-on-primary hover:bg-primary-deep",
   quiet: "border border-line-strong bg-surface text-ink hover:bg-sunk",
 };
 
