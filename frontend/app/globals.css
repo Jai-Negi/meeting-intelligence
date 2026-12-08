@@ -2,18 +2,6 @@
 
 /* Tokens. Light theme only. */
 :root {
-  /* Old names kept for one step while the components move over. Removed in the next globals.css commit. */
-  --petrol: var(--primary);
-  --petrol-deep: var(--primary-deep);
-  --on-petrol: var(--on-primary);
-  --on-petrol-soft: var(--on-primary-soft);
-  --lemon: var(--mark-action);
-  --aqua: var(--mark-decision);
-  --coral: var(--mark-unsaid);
-  --lemon-ink: var(--mark-action-ink);
-  --aqua-ink: var(--mark-decision-ink);
-  --coral-ink: var(--mark-unsaid-ink);
-
   color-scheme: light;
 
   --ground: #f5f4f0;
@@ -60,17 +48,6 @@
 }
 
 @theme inline {
-  --color-petrol: var(--primary);
-  --color-petrol-deep: var(--primary-deep);
-  --color-on-petrol: var(--on-primary);
-  --color-on-petrol-soft: var(--on-primary-soft);
-  --color-lemon: var(--mark-action);
-  --color-aqua: var(--mark-decision);
-  --color-coral: var(--mark-unsaid);
-  --color-lemon-ink: var(--mark-action-ink);
-  --color-aqua-ink: var(--mark-decision-ink);
-  --color-coral-ink: var(--mark-unsaid-ink);
-
   --color-ground: var(--ground);
   --color-surface: var(--surface);
   --color-sunk: var(--surface-sunk);

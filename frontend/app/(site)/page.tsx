@@ -4,10 +4,7 @@ import { canonicalFor, SITE_NAME, SITE_URL } from "../_lib/site";
 import { Close } from "./close";
 import { Data } from "./data";
 import { Hero } from "./hero";
-import { How } from "./how";
-import { Outputs } from "./outputs";
-import { Proof } from "./proof";
-import { Trust } from "./trust";
+import { Story } from "./story/story";
 import "./landing.css";
 
 const TITLE = `${SITE_NAME}: meeting recordings to action items`;
@@ -52,10 +49,7 @@ export default function LandingPage() {
         dangerouslySetInnerHTML={{ __html: JSON.stringify(JSON_LD).replace(/</g, "\\u003c") }}
       />
       <Hero />
-      <Trust />
-      <Outputs />
-      <How />
-      <Proof />
+      <Story />
       <Data />
       <Close />
     </div>
