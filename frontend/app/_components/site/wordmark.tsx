@@ -1,9 +1,7 @@
 import Link from "next/link";
 
 /** The name with a highlighter over one word, the way the product marks things. */
-// The tone prop is the old API, accepted and ignored for one step while callers drop it.
-export function Wordmark(props: { tone?: "petrol" | "ground" } = {}) {
-  void props;
+export function Wordmark() {
   return (
     <Link
       href="/"
