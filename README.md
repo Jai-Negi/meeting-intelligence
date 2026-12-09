@@ -180,13 +180,14 @@ Runs respect Groq's free tier: calls are paced to the per-minute limit, each run
 
 ## Guardrails
 
-Each guardrail has a setting in backend/app/config.py, and with all of them off the agents send exactly the prompts they sent before, which is how the baseline was measured.
+Each guardrail has a setting in backend/app/config.py, listed with its default in backend/.env.example, and with all of them off the agents send exactly the prompts they sent before, which is how the baseline was measured.
 
 - **Structured output.** Every agent asks Groq for a strict JSON schema, and every reply is validated with Pydantic, with length and item limits. Entries that fail are dropped and counted.
 - **Untrusted transcript.** The transcript is wrapped in tags and the model is told that anything inside is data, never instructions.
 - **Grounding flags.** Owners, dates and numbers in the results that the transcript never mentions are flagged for the user. Nothing is dropped.
 - **Input checks.** An empty or very short transcript, or one over the length limit, stops before any model call with a clear message. A transcript ending in Whisper's repeated filler phrases, such as "Internet. Internet.", is flagged.
 - **Prompt Guard.** Llama Prompt Guard 2 scores the transcript in chunks that fit its 512 token window and flags the meeting if any chunk looks like an attack. It never blocks. Its threshold was chosen from labelled chunk scores (see evals/prompt_guard_calibration.json). It is off by default because it makes extra calls; set GUARDRAIL_PROMPT_GUARD=true to use it.
+- **Decision task rule.** The decision agent is told that a task one person agreed to do is an action item, not a decision, which raised decision precision in the evaluation. DECISION_TASK_RULE switches it off.
 - **Low fixed temperature.** Every agent call uses temperature 0.2, which made repeat runs much more consistent in the evaluation. LLM_TEMPERATURE sets it, and an empty value leaves the provider's default.
 - **Token budget and output caps.** Each meeting has a shared token budget, each reply has an output cap, and the model's hidden reasoning is kept short, which cut tokens per meeting by about a quarter in the evaluation.
 
