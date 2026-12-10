@@ -451,3 +451,199 @@ def test_the_price_table_can_be_replaced_from_the_environment(monkeypatch):
 
 def test_content_capture_is_off_by_default():
     assert Settings.model_fields["tracing_capture_content"].default is False
+
+
+# replies that cannot be used: cut off, empty or unreadable
+
+
+def _groq_body(content, finish_reason="stop", usage=None):
+    body = {"choices": [{"message": {"content": content}, "finish_reason": finish_reason}]}
+    if usage is not None:
+        body["usage"] = usage
+    return json.dumps(body)
+
+
+def test_a_groq_reply_cut_off_at_the_token_limit_is_an_error_not_an_answer(monkeypatch):
+    _fake_groq(monkeypatch, 200, _groq_body('{"action_items": [{"descr', finish_reason="length"))
+
+    with pytest.raises(LLMError, match="cut off at the output token limit") as caught:
+        _complete()
+    assert not isinstance(caught.value, PermanentError)
+
+
+@pytest.mark.parametrize("content", ["", "   ", None])
+def test_an_empty_groq_reply_is_an_error(monkeypatch, content):
+    _fake_groq(monkeypatch, 200, _groq_body(content))
+
+    with pytest.raises(LLMError, match="empty") as caught:
+        _complete()
+    assert not isinstance(caught.value, PermanentError)
+
+
+@pytest.mark.parametrize(
+    "body",
+    [
+        "<html>bad gateway</html>",
+        "[]",
+        '{"choices": "nothing"}',
+        '{"choices": [{"message": {"content": ["not", "text"]}}]}',
+    ],
+)
+def test_an_unreadable_groq_body_is_a_retryable_llm_error(monkeypatch, body):
+    _fake_groq(monkeypatch, 200, body)
+
+    with pytest.raises(LLMError) as caught:
+        _complete()
+    assert not isinstance(caught.value, PermanentError)
+
+
+def test_a_malformed_usage_field_keeps_the_reply_and_leaves_usage_unknown(monkeypatch):
+    _fake_groq(monkeypatch, 200, '{"choices": [{"message": {"content": "hi"}}], "usage": ["not", "a", "dict"]}')
+
+    reply = asyncio.run(llm_tool._call_groq("p", None, api_key="k", model="m"))
+
+    assert (reply.text, reply.input_tokens, reply.output_tokens) == ("hi", None, None)
+
+
+def test_a_groq_reply_that_finished_normally_is_still_returned(monkeypatch):
+    _fake_groq(monkeypatch, 200, _groq_body(' {"ok": true} ', finish_reason="stop"))
+
+    assert _complete() == '{"ok": true}'
+
+
+@pytest.mark.parametrize(
+    "body",
+    [
+        "not json",
+        '["a", "list"]',
+        '{"response": 42}',
+        '{"response": "", "done_reason": "stop"}',
+        json.dumps({"response": '{"half', "done_reason": "length"}),
+    ],
+)
+def test_an_unusable_ollama_reply_is_a_retryable_llm_error(monkeypatch, body):
+    monkeypatch.setattr(get_settings(), "llm_provider", "ollama")
+    _capture_requests(monkeypatch, body)
+
+    with pytest.raises(LLMError) as caught:
+        _complete()
+    assert not isinstance(caught.value, PermanentError)
+
+
+@pytest.mark.parametrize("main, finish_reason", [("groq", "length"), ("anthropic", "max_tokens")])
+def test_a_cut_off_reply_falls_back_to_the_next_provider(monkeypatch, main, finish_reason):
+    _use_chain(monkeypatch, main, "ollama")
+    tried = []
+
+    async def cut_off(prompt, system, **kwargs):
+        tried.append(main)
+        return LLMReply(text='{"half', model=f"{main}-model", finish_reason=finish_reason)
+
+    async def answers(prompt, system, **kwargs):
+        tried.append("ollama")
+        return LLMReply(text="from ollama", model="ollama-model", finish_reason="stop")
+
+    monkeypatch.setattr(llm_tool, f"_call_{main}", cut_off)
+    monkeypatch.setattr(llm_tool, "_call_ollama", answers)
+
+    assert _complete() == "from ollama"
+    assert tried == [main, "ollama"]
+
+
+def test_an_empty_reply_falls_back_to_the_next_provider(monkeypatch):
+    _use_chain(monkeypatch, "groq", "ollama")
+    tried = _fake_providers(monkeypatch, groq="", anthropic="unused", ollama="from ollama")
+
+    assert _complete() == "from ollama"
+    assert tried == ["groq", "ollama"]
+
+
+def test_the_tokens_of_a_cut_off_reply_still_count_towards_the_budget(monkeypatch):
+    usage = {"prompt_tokens": 900, "completion_tokens": 100}
+    _fake_groq(monkeypatch, 200, _groq_body('{"half', finish_reason="length", usage=usage))
+
+    async def run():
+        with llm_tool.token_budget(10_000) as budget:
+            with pytest.raises(LLMError):
+                await generate_completion("prompt")
+            return budget["used"]
+
+    assert asyncio.run(run()) == 1000
+
+
+def test_a_cut_off_reply_marks_its_span_as_an_error_and_keeps_its_usage(monkeypatch, spans):
+    usage = {"prompt_tokens": 900, "completion_tokens": 100}
+    _fake_groq(monkeypatch, 200, _groq_body('{"half', finish_reason="length", usage=usage))
+
+    with pytest.raises(LLMError):
+        _complete()
+
+    [span] = spans()
+    assert span.status.status_code == StatusCode.ERROR
+    assert span.attributes["error.type"] == "LLMIncompleteReply"
+    assert span.attributes["gen_ai.response.finish_reasons"] == ("length",)
+    assert (span.attributes["gen_ai.usage.input_tokens"], span.attributes["gen_ai.usage.output_tokens"]) == (900, 100)
+
+
+def test_a_cut_off_reply_is_logged_as_failed_with_its_token_usage(monkeypatch, spans, caplog):
+    caplog.set_level("INFO", logger="app.tools.llm_tool")
+    usage = {"prompt_tokens": 900, "completion_tokens": 100}
+    _fake_groq(monkeypatch, 200, _groq_body('{"half', finish_reason="length", usage=usage))
+
+    with pytest.raises(LLMError):
+        _complete()
+
+    [record] = [r for r in caplog.records if r.name == "app.tools.llm_tool"]
+    assert record.message == "llm call failed"
+    assert (record.input_tokens, record.output_tokens) == (900, 100)
+    assert record.error_type == "LLMIncompleteReply"
+    assert '{"half' not in record.error
+
+
+@pytest.mark.parametrize(
+    "usage, counted",
+    [
+        ({"prompt_tokens": "900", "completion_tokens": 100}, 100),
+        ({"prompt_tokens": 900, "completion_tokens": None}, 900),
+        ({"prompt_tokens": True, "completion_tokens": 100}, 100),
+        ({"prompt_tokens": 900, "completion_tokens": 100, "completion_tokens_details": ["x"]}, 1000),
+        ({"prompt_tokens": 900, "completion_tokens": 100, "completion_tokens_details": "x"}, 1000),
+        ({"prompt_tokens": 900, "completion_tokens": 100, "completion_tokens_details": {"reasoning_tokens": "5"}}, 1000),
+    ],
+)
+def test_wrong_typed_token_counts_keep_the_reply_and_leave_those_counts_unknown(monkeypatch, usage, counted):
+    _fake_groq(monkeypatch, 200, _groq_body("hi", usage=usage))
+
+    async def run():
+        with llm_tool.token_budget(10_000) as budget:
+            return await generate_completion("prompt"), budget["used"]
+
+    assert asyncio.run(run()) == ("hi", counted)
+
+
+def test_wrong_typed_ollama_token_counts_are_left_unknown(monkeypatch):
+    _capture_requests(monkeypatch, '{"response": "hi", "prompt_eval_count": "12", "eval_count": [7]}')
+
+    reply = asyncio.run(llm_tool._call_ollama("p", None, base_url="http://ollama", model="llama3"))
+
+    assert (reply.text, reply.input_tokens, reply.output_tokens) == ("hi", None, None)
+
+
+def test_an_empty_reply_names_its_finish_reason_when_there_is_one(monkeypatch):
+    _use_chain(monkeypatch, "anthropic", "")
+
+    async def refused(prompt, system, **kwargs):
+        return LLMReply(text="", model="claude", finish_reason="refusal")
+
+    monkeypatch.setattr(llm_tool, "_call_anthropic", refused)
+
+    with pytest.raises(LLMError, match=r"empty \(finish reason refusal\)"):
+        _complete()
+
+
+def test_a_cut_off_structured_reply_is_rejected_too(monkeypatch):
+    monkeypatch.setattr(get_settings(), "guardrail_structured_output", True)
+    _fake_groq(monkeypatch, 200, _groq_body('{"action_items": [', finish_reason="length"))
+
+    with pytest.raises(LLMError, match="cut off"):
+        asyncio.run(generate_completion("prompt", response_schema={"type": "object"}, schema_name="action_items"))

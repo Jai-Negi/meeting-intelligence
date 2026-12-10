@@ -37,6 +37,41 @@ class LLMReply:
     response_id: str | None = None
 
 
+class LLMIncompleteReply(LLMError):
+    """The provider answered, but the reply was empty or cut off at the output token limit.
+
+    It is retryable, so the next provider in the chain is tried and the agent may retry.
+    The reply is kept so the tokens it used still count towards the meeting's budget.
+    """
+
+    def __init__(self, message: str, reply: LLMReply) -> None:
+        super().__init__(message)
+        self.reply = reply
+
+
+# Finish reasons that mean the reply stopped at the output limit: "length" from Groq
+# and Ollama, "max_tokens" from Anthropic
+_CUT_OFF_REASONS = {"length", "max_tokens"}
+
+
+def _incomplete_reason(reply: LLMReply) -> str | None:
+    """Why a reply cannot be used as an answer, or None when it can."""
+    if reply.finish_reason in _CUT_OFF_REASONS:
+        return f"the reply was cut off at the output token limit (finish reason {reply.finish_reason})"
+    if not reply.text:
+        if reply.finish_reason:
+            return f"the reply was empty (finish reason {reply.finish_reason})"
+        return "the reply was empty"
+    return None
+
+
+def _token_count(value) -> int | None:
+    """A token count from a provider body, or None when it is missing or not a whole number."""
+    if isinstance(value, int) and not isinstance(value, bool):
+        return value
+    return None
+
+
 def _http_error(provider: str, exc: httpx.HTTPError) -> LLMError:
     if isinstance(exc, httpx.HTTPStatusError) and is_permanent_http_status(exc.response.status_code):
         return LLMPermanentError(f"{provider} rejected the request: {exc}")
@@ -120,6 +155,8 @@ async def generate_completion(
             _spend(reply)
             return reply.text
         except LLMError as exc:
+            if isinstance(exc, LLMIncompleteReply):
+                _spend(exc.reply)
             errors.append(exc)
             if index + 1 < len(chain):
                 logger.warning(
@@ -198,20 +235,37 @@ async def _traced_call(
         if settings.tracing_capture_content:
             span.set_attribute("gen_ai.output.messages", _output_messages_json(reply.text))
 
-        logger.info(
-            "llm call completed",
-            extra={
-                "provider": provider,
-                "model": reply.model,
-                "latency_ms": latency_ms,
-                "input_tokens": reply.input_tokens,
-                "output_tokens": reply.output_tokens,
-                "reasoning_tokens": reply.reasoning_tokens,
-                "estimated_cost_usd": cost,
-                "fallback_index": fallback_index,
-            },
-        )
+        usage_fields = _reply_log_fields(provider, reply, latency_ms, cost, fallback_index)
+        reason = _incomplete_reason(reply)
+        if reason is not None:
+            exc = LLMIncompleteReply(f"{provider} {reason}", reply)
+            span.set_attribute("error.type", type(exc).__name__)
+            span.set_status(Status(StatusCode.ERROR, str(exc)))
+            # The tokens were used even though the reply is rejected, so the failed
+            # line carries them like a completed one does
+            logger.warning(
+                "llm call failed",
+                extra={**usage_fields, "error_type": type(exc).__name__, "error": str(exc)},
+            )
+            raise exc
+
+        logger.info("llm call completed", extra=usage_fields)
         return reply
+
+
+def _reply_log_fields(provider: str, reply: LLMReply, latency_ms: float, cost: float | None,
+                      fallback_index: int) -> dict:
+    """The log fields for a call that got a reply, whether the reply was used or rejected."""
+    return {
+        "provider": provider,
+        "model": reply.model,
+        "latency_ms": latency_ms,
+        "input_tokens": reply.input_tokens,
+        "output_tokens": reply.output_tokens,
+        "reasoning_tokens": reply.reasoning_tokens,
+        "estimated_cost_usd": cost,
+        "fallback_index": fallback_index,
+    }
 
 
 def _record_reply(span, reply: LLMReply, latency_ms: float, cost: float | None) -> None:
@@ -308,20 +362,32 @@ async def _call_groq(
             data = response.json()
     except httpx.HTTPError as exc:
         raise _http_error("groq", exc) from exc
+    except ValueError as exc:
+        raise LLMError(f"groq returned a body that is not JSON: {exc}") from exc
 
     try:
         choice = data["choices"][0]
-        text = choice["message"]["content"].strip()
-    except (KeyError, IndexError) as exc:
+        content = choice["message"]["content"]
+    except (KeyError, IndexError, TypeError) as exc:
         raise LLMError(f"unexpected groq response shape: {exc}") from exc
+    if content is not None and not isinstance(content, str):
+        raise LLMError("unexpected groq response shape: the message content is not text")
+    # A null content is an empty reply, which the caller rejects
+    text = (content or "").strip()
 
-    usage = data.get("usage") or {}
+    # Usage is only reported, never needed for the answer, so a malformed field leaves it unknown
+    usage = data.get("usage")
+    if not isinstance(usage, dict):
+        usage = {}
+    details = usage.get("completion_tokens_details")
+    if not isinstance(details, dict):
+        details = {}
     return LLMReply(
         text=text,
         model=data.get("model") or model,
-        input_tokens=usage.get("prompt_tokens"),
-        output_tokens=usage.get("completion_tokens"),
-        reasoning_tokens=(usage.get("completion_tokens_details") or {}).get("reasoning_tokens"),
+        input_tokens=_token_count(usage.get("prompt_tokens")),
+        output_tokens=_token_count(usage.get("completion_tokens")),
+        reasoning_tokens=_token_count(details.get("reasoning_tokens")),
         finish_reason=choice.get("finish_reason"),
         response_id=data.get("id"),
     )
@@ -373,11 +439,19 @@ async def _call_ollama(prompt: str, system: str | None, base_url: str, model: st
             data = response.json()
     except httpx.HTTPError as exc:
         raise _http_error("ollama", exc) from exc
+    except ValueError as exc:
+        raise LLMError(f"ollama returned a body that is not JSON: {exc}") from exc
+
+    if not isinstance(data, dict):
+        raise LLMError("unexpected ollama response shape: the body is not an object")
+    text = data.get("response")
+    if text is not None and not isinstance(text, str):
+        raise LLMError("unexpected ollama response shape: the response is not text")
 
     return LLMReply(
-        text=data.get("response", "").strip(),
+        text=(text or "").strip(),
         model=data.get("model") or model,
-        input_tokens=data.get("prompt_eval_count"),
-        output_tokens=data.get("eval_count"),
+        input_tokens=_token_count(data.get("prompt_eval_count")),
+        output_tokens=_token_count(data.get("eval_count")),
         finish_reason=data.get("done_reason"),
     )
