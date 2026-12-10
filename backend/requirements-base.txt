@@ -1,14 +1,14 @@
 # Everything the API needs except local Whisper. The hosted image installs only
 # this file and transcribes through Groq, which keeps torch (several GB) out of it.
-fastapi==0.165.0
+fastapi==0.165.2
 uvicorn[standard]==0.55.0
 pydantic==2.14.4
-pydantic-settings==2.16.3
-sqlalchemy==2.1.9
+pydantic-settings==2.16.4
+sqlalchemy==2.1.10
 alembic==1.20.1
 anthropic==0.39.0
 python-multipart==0.0.34
 httpx==0.29.0
-opentelemetry-api==1.45.2
-opentelemetry-sdk==1.45.2
-opentelemetry-exporter-otlp-proto-http==1.45.2
+opentelemetry-api==1.46.1
+opentelemetry-sdk==1.46.1
+opentelemetry-exporter-otlp-proto-http==1.46.1
