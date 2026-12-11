@@ -112,7 +112,7 @@ pip install -r requirements-dev.txt
 python -m pytest tests/
 ```
 
-- **673 backend tests** covering the agent base class (retries, backoff, timeouts), each agent, the LLM and Whisper tools, validators, upload limits, every API route, the guardrails and the evaluation suite. They use fakes only, so they make no model calls and need no API key
+- **732 backend tests** covering the agent base class (retries, backoff, timeouts), each agent, the LLM and Whisper tools, validators, upload limits, every API route, the guardrails and the evaluation suite. They use fakes only, so they make no model calls and need no API key
 - **Backend CI** runs the full suite twice: once with local Whisper installed, and once on the slim hosted install to confirm it works without torch. It also builds the hosted Docker image, starts it with a `PORT` the way a host would, and checks the health endpoint
 - **Evaluation in CI** runs the deterministic evaluation metrics on a small committed set of hand-written outputs. Live evaluation runs are only ever done by hand, because they need a Groq key
 - **Frontend CI** runs a type check, lint and production build on every push
