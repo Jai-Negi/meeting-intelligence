@@ -152,3 +152,85 @@ def test_blank_transcript_is_rejected_without_calling_the_model(agent, monkeypat
     assert not result.success
     assert "no transcript text" in result.error
     assert llm.calls == []
+
+
+# steps that failed for the meeting
+
+SAMPLE_ITEMS = [{"description": "Send the deck", "owner": "Sam", "due_date": "Friday"}]
+SAMPLE_DECISIONS = [{"decision": "Ship on Friday", "context": "the team agreed"}]
+
+
+def _lists_part(llm):
+    """The part of the prompt after the transcript, where the action items and decisions go."""
+    return llm.calls[0]["prompt"].split("</transcript>\n\n", 1)[1]
+
+
+def test_failed_action_items_are_not_described_as_none(agent, monkeypatch):
+    llm = _FakeLLM(VALID_REPLY)
+    monkeypatch.setattr(email_agent, "generate_completion", llm)
+
+    _run(agent, transcript_text="Short chat.", action_items=[], decisions=SAMPLE_DECISIONS,
+         unavailable=["action items"])
+
+    assert _lists_part(llm) == (
+        "Action items:\n"
+        "Not available: the action items could not be extracted from this meeting. Do not say there were none.\n\n"
+        "Decisions:\n- Ship on Friday (the team agreed)"
+    )
+
+
+def test_failed_decisions_are_not_described_as_none(agent, monkeypatch):
+    llm = _FakeLLM(VALID_REPLY)
+    monkeypatch.setattr(email_agent, "generate_completion", llm)
+
+    _run(agent, transcript_text="Short chat.", action_items=SAMPLE_ITEMS, decisions=[], unavailable=["decisions"])
+
+    assert _lists_part(llm) == (
+        "Action items:\n- Send the deck (Sam, Friday)\n\n"
+        "Decisions:\n"
+        "Not available: the decisions could not be extracted from this meeting. Do not say there were none."
+    )
+
+
+def test_both_failed_steps_are_described_as_not_extracted(agent, monkeypatch):
+    llm = _FakeLLM(VALID_REPLY)
+    monkeypatch.setattr(email_agent, "generate_completion", llm)
+
+    _run(agent, transcript_text="Short chat.", unavailable=("action items", "decisions"))
+
+    lists = _lists_part(llm)
+    assert "None recorded." not in lists
+    assert lists.count("could not be extracted") == 2
+
+
+@pytest.mark.parametrize(
+    "kwargs, expected",
+    [
+        (
+            {"action_items": SAMPLE_ITEMS, "decisions": SAMPLE_DECISIONS},
+            "Action items:\n- Send the deck (Sam, Friday)\n\nDecisions:\n- Ship on Friday (the team agreed)",
+        ),
+        ({"action_items": [], "decisions": None}, "Action items:\nNone recorded.\n\nDecisions:\nNone recorded."),
+        ({}, "Action items:\nNone recorded.\n\nDecisions:\nNone recorded."),
+    ],
+)
+def test_with_no_failed_steps_the_prompt_is_exactly_as_before(agent, monkeypatch, kwargs, expected):
+    # The evaluation always passes lists and never names failed steps, so these prompts,
+    # and its cached email outputs, must stay the same byte for byte
+    llm = _FakeLLM(VALID_REPLY)
+    monkeypatch.setattr(email_agent, "generate_completion", llm)
+
+    _run(agent, transcript_text="We agreed to ship on Friday.", **kwargs)
+
+    assert _lists_part(llm) == expected
+
+
+def test_an_unknown_step_name_fails_at_once_without_calling_the_model(agent, monkeypatch):
+    llm = _FakeLLM(VALID_REPLY)
+    monkeypatch.setattr(email_agent, "generate_completion", llm)
+
+    result = _run(agent, transcript_text="Short chat.", unavailable=["action_items"])
+
+    assert not result.success
+    assert "unknown unavailable steps: action_items" in result.error
+    assert llm.calls == []

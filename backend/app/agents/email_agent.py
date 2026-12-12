@@ -1,10 +1,12 @@
 import logging
+from collections.abc import Collection
 from dataclasses import dataclass
 
 from app.agents.base_agent import AgentError, BaseAgent
 from pydantic import ValidationError
 
 from app.config import get_settings
+from app.errors import PermanentError
 from app.guardrails.prompting import system_prompt, transcript_block
 from app.guardrails.schemas import EMAIL_SCHEMA, EmailOut
 from app.tools.json_reply import JSONReplyError, parse_json_reply
@@ -34,13 +36,28 @@ class EmailAgentError(AgentError):
     """Raised when the model's reply cannot be turned into an email draft."""
 
 
+class UnknownStepError(EmailAgentError, PermanentError):
+    """A step name the email agent does not know. A caller mistake, so it is never retried."""
+
+
 @dataclass
 class EmailDraft:
     subject: str
     body: str
 
 
-def _format_action_items(action_items: list[dict]) -> str:
+# Steps whose failure the email can be told about, named as the pipeline names them
+UNAVAILABLE_STEPS = ("action items", "decisions")
+
+
+def _not_extracted(step: str) -> str:
+    """Said in place of a list whose step failed, so the email does not claim there were none."""
+    return f"Not available: the {step} could not be extracted from this meeting. Do not say there were none."
+
+
+def _format_action_items(action_items: list[dict], unavailable: bool = False) -> str:
+    if unavailable:
+        return _not_extracted("action items")
     if not action_items:
         return "None recorded."
 
@@ -52,7 +69,9 @@ def _format_action_items(action_items: list[dict]) -> str:
     return "\n".join(lines)
 
 
-def _format_decisions(decisions: list[dict]) -> str:
+def _format_decisions(decisions: list[dict], unavailable: bool = False) -> str:
+    if unavailable:
+        return _not_extracted("decisions")
     if not decisions:
         return "None recorded."
 
@@ -73,16 +92,23 @@ class EmailAgent(BaseAgent):
         transcript_text: str,
         action_items: list[dict] | None = None,
         decisions: list[dict] | None = None,
+        unavailable: Collection[str] = (),
     ) -> EmailDraft:
+        """unavailable names the steps that failed for this meeting, from UNAVAILABLE_STEPS.
+        Their lists are described as not extracted rather than as empty. Any other name
+        raises UnknownStepError."""
         if not transcript_text or not transcript_text.strip():
             raise EmailAgentError("there is no transcript text to write an email from")
+        unknown = set(unavailable) - set(UNAVAILABLE_STEPS)
+        if unknown:
+            raise UnknownStepError(f"unknown unavailable steps: {', '.join(sorted(unknown))}")
 
         structured = get_settings().guardrail_structured_output
         # With every guardrail off this is exactly the prompt used before the guardrails
         prompt = (
             f"{transcript_block(transcript_text, separator=chr(10))}\n\n"
-            f"Action items:\n{_format_action_items(action_items or [])}\n\n"
-            f"Decisions:\n{_format_decisions(decisions or [])}"
+            f"Action items:\n{_format_action_items(action_items or [], 'action items' in unavailable)}\n\n"
+            f"Decisions:\n{_format_decisions(decisions or [], 'decisions' in unavailable)}"
         )
 
         raw = await generate_completion(

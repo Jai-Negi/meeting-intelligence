@@ -1,16 +1,21 @@
+import asyncio
 import json
 from types import SimpleNamespace
 
+import pytest
+
 from app.agents import email_agent
-from app.api import routes_email
+from app.api import routes_email, routes_meetings
 from app.database.models import ActionItem, Decision, Meeting, Transcript
 from app.database.session import SessionLocal
 
 
-def _seed_meeting(status: str = "completed", with_transcript: bool = True, job_id: str = "job-1") -> str:
+def _seed_meeting(
+    status: str = "completed", with_transcript: bool = True, job_id: str = "job-1", error: str | None = None
+) -> str:
     db = SessionLocal()
     try:
-        db.add(Meeting(id=job_id, filename="standup.mp3", file_path="x", status=status))
+        db.add(Meeting(id=job_id, filename="standup.mp3", file_path="x", status=status, error=error))
         db.flush()
         if with_transcript:
             db.add(Transcript(meeting_id=job_id, text="We agreed to ship on Friday.", language="en"))
@@ -48,6 +53,7 @@ def test_completed_meeting_gets_a_drafted_email(client, monkeypatch):
             "transcript_text": "We agreed to ship on Friday.",
             "action_items": [{"description": "Send the deck", "owner": "Sam", "due_date": "Friday"}],
             "decisions": [{"decision": "Ship on Friday", "context": "the team agreed"}],
+            "unavailable": [],
         }
     ]
 
@@ -112,3 +118,94 @@ def test_agent_failure_becomes_a_502_with_the_reason(client, monkeypatch):
     assert response.status_code == 502
     assert "could not draft the email" in response.json()["detail"]
     assert "did not return valid JSON" in response.json()["detail"]
+
+
+# partly failed meetings
+
+ACTION_ITEMS_FAILED = "action items could not be extracted: action_item_agent timed out"
+DECISIONS_FAILED = "decisions could not be extracted: the model did not return valid JSON"
+TIMELINE_FAILED = "timeline could not be extracted: groq call failed"
+
+
+@pytest.mark.parametrize(
+    "error, unavailable",
+    [
+        (None, []),
+        (ACTION_ITEMS_FAILED, ["action items"]),
+        (DECISIONS_FAILED, ["decisions"]),
+        (f"{DECISIONS_FAILED}; {ACTION_ITEMS_FAILED}", ["action items", "decisions"]),
+        (TIMELINE_FAILED, []),
+        (f"{TIMELINE_FAILED}; {DECISIONS_FAILED}", ["decisions"]),
+        # a reason that quotes the wording is not a failed step of its own
+        ("summary could not be extracted: decisions could not be extracted: odd reply", []),
+    ],
+)
+def test_the_failed_steps_of_a_partly_failed_meeting_reach_the_agent(client, monkeypatch, error, unavailable):
+    job_id = _seed_meeting(error=error)
+    calls = []
+    draft = SimpleNamespace(subject="Follow up", body="Hi all,")
+    monkeypatch.setattr(
+        routes_email, "EmailAgent", _fake_email_agent(SimpleNamespace(success=True, data=draft), calls)
+    )
+
+    assert client.post(f"/meetings/{job_id}/email").status_code == 200
+    assert calls[0]["unavailable"] == unavailable
+
+
+def test_a_meeting_whose_action_items_failed_never_tells_the_model_there_were_none(client, monkeypatch):
+    job_id = _seed_meeting(error=ACTION_ITEMS_FAILED)
+    db = SessionLocal()
+    try:
+        # A failed step saves no rows, so the meeting has decisions but no action items
+        db.query(ActionItem).filter_by(meeting_id=job_id).delete()
+        db.commit()
+    finally:
+        db.close()
+    prompts = []
+
+    async def fake_llm(prompt, system=None, **kwargs):
+        prompts.append(prompt)
+        return json.dumps({"subject": "Follow up", "body": "Hi all,\n\n[Your name]"})
+
+    monkeypatch.setattr(email_agent, "generate_completion", fake_llm)
+
+    assert client.post(f"/meetings/{job_id}/email").status_code == 200
+    assert "Action items:\nNot available: the action items could not be extracted" in prompts[0]
+    assert "Action items:\nNone recorded." not in prompts[0]
+    assert "- Ship on Friday (the team agreed)" in prompts[0]
+
+
+@pytest.mark.parametrize(
+    "failing, unavailable",
+    [
+        ({"ActionItemAgent"}, ["action items"]),
+        ({"DecisionAgent"}, ["decisions"]),
+        ({"ActionItemAgent", "DecisionAgent", "TimelineAgent"}, ["action items", "decisions"]),
+        ({"TimelineAgent", "SummaryAgent"}, []),
+    ],
+)
+def test_the_failed_steps_the_pipeline_records_are_the_ones_the_email_is_told_about(
+    client, monkeypatch, failing, unavailable
+):
+    # Runs the real pipeline writer, so a change to its wording breaks this test
+    # instead of quietly sending "None recorded." for a failed step again
+    job_id = _seed_meeting(status="processing")
+    summary = SimpleNamespace(overview="The team agreed to ship.", key_points=["Ship"])
+    results = {"ActionItemAgent": [], "TimelineAgent": [], "DecisionAgent": [], "SummaryAgent": summary}
+    for name, data in results.items():
+        result = (
+            SimpleNamespace(success=False, data=None, error="the model timed out")
+            if name in failing
+            else SimpleNamespace(success=True, data=data, error=None)
+        )
+        monkeypatch.setattr(routes_meetings, name, _fake_email_agent(result, []))
+    asyncio.run(routes_meetings._process_extractions(job_id, "We agreed to ship on Friday."))
+
+    calls = []
+    draft = SimpleNamespace(subject="Follow up", body="Hi all,")
+    monkeypatch.setattr(
+        routes_email, "EmailAgent", _fake_email_agent(SimpleNamespace(success=True, data=draft), calls)
+    )
+
+    assert client.post(f"/meetings/{job_id}/email").status_code == 200
+    assert calls[0]["unavailable"] == unavailable
