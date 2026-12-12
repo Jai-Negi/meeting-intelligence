@@ -1,15 +1,27 @@
 import logging
+import re
 
 from fastapi import APIRouter, Depends, HTTPException
 from sqlalchemy.orm import Session
 
-from app.agents.email_agent import EmailAgent
+from app.agents.email_agent import UNAVAILABLE_STEPS, EmailAgent
 from app.database.models import Meeting
 from app.database.session import get_db
 from app.schemas.email_draft import EmailDraftResponse
 
 logger = logging.getLogger(__name__)
 router = APIRouter(prefix="/meetings", tags=["email"])
+
+# The pipeline records each failed step in meeting.error as "<step> could not be extracted: why",
+# joined by "; " (routes_meetings._process_extractions), and the frontend reads the same entries
+# (_lib/partial.ts). Only the start of an entry counts, so a reason that quotes such text does not.
+_FAILED_STEP = re.compile(rf"(?:^|; )({'|'.join(UNAVAILABLE_STEPS)}) could not be extracted:")
+
+
+def _unavailable_steps(error: str | None) -> list[str]:
+    """The email's inputs that failed for this meeting, so they are not described as empty."""
+    found = set(_FAILED_STEP.findall(error or ""))
+    return [step for step in UNAVAILABLE_STEPS if step in found]
 
 
 @router.post("/{job_id}/email", response_model=EmailDraftResponse)
@@ -41,6 +53,7 @@ async def draft_follow_up_email(job_id: str, db: Session = Depends(get_db)) -> E
         transcript_text=transcript_text,
         action_items=action_items,
         decisions=decisions,
+        unavailable=_unavailable_steps(meeting.error),
     )
 
     if not result.success:
