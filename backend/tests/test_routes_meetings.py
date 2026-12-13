@@ -144,7 +144,9 @@ def test_oversized_file_leaves_no_partial_file_on_disk(client, no_background, mo
     monkeypatch.setattr(routes_meetings.settings, "max_upload_size_mb", 1)
     monkeypatch.setattr(routes_meetings, "UPLOAD_CHUNK_BYTES", 64 * 1024)
 
-    response = _upload(client, content=b"x" * (3 * 1024 * 1024))
+    # Just over the limit, so the early check in app/upload_limit.py lets it through
+    # and the route stops partway through copying it to disk
+    response = _upload(client, content=b"x" * (1024 * 1024 + 32 * 1024))
 
     assert response.status_code == 400
     assert "exceeds the 1MB limit" in response.json()["detail"]
