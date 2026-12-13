@@ -331,8 +331,9 @@ async def upload_meeting(
     safe_name = Path(file.filename.replace("\\", "/")).name
     destination = upload_dir / f"{job_id}_{safe_name}"
 
-    # Copy the upload to disk in chunks rather than reading it all into memory,
-    # and stop as soon as it passes the limit so a huge file is never fully stored.
+    # Copy the upload to disk in chunks rather than reading it all into memory.
+    # Bodies well over the limit were already refused before being stored
+    # (app/upload_limit.py); this check applies the exact limit to the file itself.
     max_size_mb = settings.effective_max_upload_mb
     max_size_bytes = max_size_mb * 1024 * 1024
     size_bytes = 0

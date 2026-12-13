@@ -14,6 +14,7 @@ from app.database.session import init_db
 from app.logging_config import setup_logging
 from app.request_context import REQUEST_ID_HEADER, RequestIdMiddleware
 from app.tracing import setup_tracing, shutdown_tracing
+from app.upload_limit import UploadSizeLimitMiddleware
 
 settings = get_settings()
 setup_logging(
@@ -52,6 +53,8 @@ app = FastAPI(
     lifespan=lifespan,
 )
 
+# Added first so it sits inside CORS: the browser can then read its error
+app.add_middleware(UploadSizeLimitMiddleware)
 app.add_middleware(
     CORSMiddleware,
     allow_origins=settings.cors_origin_list,
