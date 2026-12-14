@@ -3,7 +3,7 @@
 import { useSyncExternalStore } from "react";
 
 import { sentence } from "./format";
-import { allowedExtensions, formatList, getHealth, isAllowedFile } from "./health";
+import { allowedExtensions, formatList, getHealth, isAllowedFile, isOverLimit, refreshHealth } from "./health";
 import type { UploadResult } from "./types";
 import { UploadCancelled, UploadError, uploadMeeting, type UploadHandle } from "./upload";
 
@@ -55,6 +55,16 @@ export async function startUpload(file: File): Promise<void> {
     return fail(file, `This file type is not accepted. Use ${formatList(allowedExtensions(provider))}.`);
   }
   if (file.size === 0) return fail(file, "That file is empty.");
+  if (isOverLimit(file.size, health?.max_upload_mb ?? null)) {
+    // The limit kept from page load may be out of date, so ask again before refusing.
+    // If the server cannot be reached, the upload goes ahead and the server decides.
+    const fresh = await refreshHealth();
+    if (mine !== attempt) return;
+    const maxUploadMb = fresh?.max_upload_mb ?? null;
+    if (isOverLimit(file.size, maxUploadMb)) {
+      return fail(file, `This recording is larger than the ${maxUploadMb} MB limit.`);
+    }
+  }
   const up = uploadMeeting(file, (loaded, total) => {
     if (mine === attempt && state.phase === "uploading") set({ phase: "uploading", file, loaded, total });
   });
