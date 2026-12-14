@@ -73,6 +73,8 @@ export type TranscriptionProvider = "groq" | "local";
 export type Health = {
   status: string;
   transcription_provider: TranscriptionProvider | null;
+  /** The largest recording the server accepts, in MB. Null when the server does not say. */
+  max_upload_mb: number | null;
 };
 
 /** One mark in a passage of transcript text: the words and what they became. */

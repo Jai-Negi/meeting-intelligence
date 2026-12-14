@@ -12,13 +12,13 @@ import { UploadProgress } from "./upload-progress";
 /** The upload desk: a spruce panel with a real button, drag and drop, and bars that fill with the upload. */
 export function Dropzone() {
   const state = useUploadState();
-  const { provider, note, unreachable, retry } = useUploadHealthNote();
+  const { provider, maxUploadMb, note, unreachable, retry } = useUploadHealthNote();
   const input = useRef<HTMLInputElement>(null);
   const depth = useRef(0);
   const [over, setOver] = useState(false);
   const [multi, setMulti] = useState<string | null>(null);
   const extensions = allowedExtensions(provider);
-  const limit = limitText(provider);
+  const limit = limitText(maxUploadMb);
   const uploading = state.phase === "uploading";
   const percent = uploading && state.total > 0 ? Math.round((state.loaded / state.total) * 100) : null;
 
