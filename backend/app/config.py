@@ -1,5 +1,6 @@
 from functools import lru_cache
 from typing import Literal
+from pydantic import Field
 from pydantic_settings import BaseSettings, SettingsConfigDict
 
 
@@ -96,7 +97,12 @@ class Settings(BaseSettings):
     # Added after the evaluation found tasks filed as decisions; off sends the old prompt.
     decision_task_rule: bool = True
     # Most tokens all the model calls for one meeting may use. 0 turns the budget off.
+    # A long meeting gets more (see the next setting), never less.
     guardrail_token_budget: int = 40_000
+    # Raise a long meeting's budget so each agent can make this many full calls
+    # (transcript in, the output cap out), leaving room for retries.
+    # 0 keeps the budget fixed at GUARDRAIL_TOKEN_BUDGET.
+    guardrail_token_budget_attempts: int = Field(default=2, ge=0)
     # Cap each reply and keep the model's hidden reasoning short (Groq only).
     # An empty value leaves the provider's default.
     llm_max_output_tokens: int = 4000
