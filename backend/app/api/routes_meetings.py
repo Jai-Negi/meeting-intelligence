@@ -35,7 +35,7 @@ from app.guardrails.flags import Flag
 from app.guardrails.grounding import grounding_flags
 from app.guardrails.input_checks import input_flags, transcript_error
 from app.guardrails.prompt_guard import prompt_injection_flags
-from app.tools.llm_tool import token_budget
+from app.tools.llm_tool import meeting_token_budget, token_budget
 from app.request_context import get_request_id
 from app.schemas.meeting import (
     ActionItemResponse,
@@ -192,8 +192,21 @@ async def _process_extractions(meeting_id: str, transcript_text: str, flags: lis
     decision_agent = DecisionAgent()
     summary_agent = SummaryAgent()
 
-    # One token budget shared by all four agents for this meeting (0 means no budget)
-    with token_budget(settings.guardrail_token_budget):
+    # One token budget shared by all four agents for this meeting, sized to the
+    # transcript (0 means no budget)
+    budget = meeting_token_budget(
+        transcript_text, agents=len((action_agent, timeline_agent, decision_agent, summary_agent))
+    )
+    logger.info(
+        "meeting token budget set",
+        extra={
+            "meeting_id": meeting_id,
+            "token_budget": budget,
+            "configured_token_budget": settings.guardrail_token_budget,
+            "transcript_chars": len(transcript_text),
+        },
+    )
+    with token_budget(budget):
         action_result, timeline_result, decision_result, summary_result = await asyncio.gather(
             action_agent.execute(transcript_text=transcript_text),
             timeline_agent.execute(transcript_text=transcript_text),
