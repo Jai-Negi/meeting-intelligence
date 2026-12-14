@@ -309,3 +309,26 @@ def test_a_streamed_refusal_is_logged_with_the_bytes_received(no_background, one
     [record] = [r for r in caplog.records if r.name == "app.upload_limit"]
     assert record.received_bytes > record.limit_bytes
     assert record.content_length is None
+
+
+# /health reports the limit, so the browser can check a file before sending it
+
+
+@pytest.mark.parametrize(
+    ("provider", "configured", "expected"),
+    [("local", 500, 500), ("local", 3, 3), ("groq", 500, 25), ("groq", 10, 10)],
+)
+def test_health_reports_the_upload_limit_that_applies(client, monkeypatch, provider, configured, expected):
+    monkeypatch.setattr(routes_meetings.settings, "transcription_provider", provider)
+    monkeypatch.setattr(routes_meetings.settings, "max_upload_size_mb", configured)
+
+    assert client.get("/health").json()["max_upload_mb"] == expected
+
+
+def test_health_reports_the_same_limit_the_upload_enforces(client, no_background, one_mb_limit):
+    limit_mb = client.get("/health").json()["max_upload_mb"]
+
+    assert _upload(client, b"x" * (limit_mb * ONE_MB)).status_code == 200
+    assert _upload(client, b"x" * (limit_mb * ONE_MB + 1)).json() == {
+        "detail": f"file exceeds the {limit_mb}MB limit"
+    }
