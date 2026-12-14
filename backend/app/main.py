@@ -78,4 +78,6 @@ async def health() -> dict:
         "app": settings.app_name,
         "environment": settings.environment,
         "transcription_provider": settings.transcription_provider,
+        # The upload limit in MB, so the frontend can refuse a larger file before sending it
+        "max_upload_mb": settings.effective_max_upload_mb,
     }
