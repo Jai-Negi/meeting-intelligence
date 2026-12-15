@@ -267,7 +267,8 @@ def test_the_agents_run_inside_the_meeting_token_budget(client, monkeypatch):
             budgets.append(_meeting_budget.get())
             return _ok([])
 
-    _set(monkeypatch, guardrail_token_budget=12345)
+    # Scaling off, so the configured budget is used as it is
+    _set(monkeypatch, guardrail_token_budget=12345, guardrail_token_budget_attempts=0)
     _use_agents(monkeypatch, TRANSCRIPT, [])
     monkeypatch.setattr(routes_meetings, "ActionItemAgent", _Budgeted)
     monkeypatch.setattr(routes_meetings, "DecisionAgent", _Budgeted)
@@ -294,3 +295,106 @@ def test_retrying_a_meeting_clears_its_old_flags(client, monkeypatch, tmp_path):
     client.post("/meetings/job-retry-flags/retry")
 
     assert client.get("/meetings/job-retry-flags").json()["flags"] == []
+
+
+# A long meeting's budget leaves room for retries
+
+# About 75 minutes of talk: 75,000 characters
+LONG_TRANSCRIPT = ("Sam will send the pricing deck by Friday and Priya will book the venue. " * 1050)[:75_000]
+
+
+def _agents_that_call_the_model(monkeypatch, failing_first: set[str]):
+    """Four agents that make real generate_completion calls, with real retries.
+
+    The provider charges what a real call on this transcript would (about 5
+    characters per token, plus the instructions) and fails the first call of
+    each agent named in failing_first, the way a rate limit would.
+    """
+    from app.agents.base_agent import BaseAgent
+    from app.tools import llm_tool
+
+    calls: list[str] = []
+
+    async def provider(provider, prompt, system, **kwargs):
+        name = prompt.split("\n", 1)[0]
+        calls.append(name)
+        if name in failing_first and calls.count(name) == 1:
+            raise llm_tool.LLMError("rate limited")
+        return llm_tool.LLMReply(text="[]", model="m", input_tokens=len(prompt) // 5 + 400, output_tokens=500)
+
+    monkeypatch.setattr(llm_tool, "_call_provider", provider)
+
+    def agent(agent_name, data):
+        class _Agent(BaseAgent):
+            name = agent_name
+            retry_backoff_seconds = 0
+
+            async def run(self, transcript_text):
+                await llm_tool.generate_completion(f"{agent_name}\n{transcript_text}")
+                return data
+
+        return _Agent
+
+    monkeypatch.setattr(routes_meetings, "ActionItemAgent", agent("action_items", []))
+    monkeypatch.setattr(routes_meetings, "TimelineAgent", agent("timeline", []))
+    monkeypatch.setattr(routes_meetings, "DecisionAgent", agent("decisions", []))
+    monkeypatch.setattr(routes_meetings, "SummaryAgent",
+                        agent("summary", SimpleNamespace(overview="o", key_points=[])))
+    return calls
+
+
+def _meeting(job_id):
+    db = SessionLocal()
+    try:
+        return db.query(Meeting).filter_by(id=job_id).one()
+    finally:
+        db.close()
+
+
+def test_a_long_meeting_can_still_retry_a_failed_agent(client, monkeypatch):
+    # Each call on this transcript uses about 15,900 tokens. The other three agents'
+    # first calls alone pass the configured 40,000, so a fixed budget refused the retry
+    _set(monkeypatch, guardrail_token_budget=40_000, guardrail_token_budget_attempts=2,
+         llm_max_output_tokens=4000, llm_provider="groq", llm_fallback_providers="",
+         guardrail_grounding_flags=False, guardrail_prompt_guard=False)
+    calls = _agents_that_call_the_model(monkeypatch, failing_first={"decisions"})
+    job_id = _seed_meeting("job-long")
+
+    asyncio.run(routes_meetings._process_extractions(meeting_id=job_id, transcript_text=LONG_TRANSCRIPT))
+
+    meeting = _meeting(job_id)
+    assert (meeting.status, meeting.error) == ("completed", None)
+    assert calls.count("decisions") == 2
+
+
+def test_the_budget_still_stops_a_long_meeting_that_keeps_failing(client, monkeypatch):
+    # With room for 2 calls per agent (8 in all), every agent failing every time
+    # is stopped before all 12 attempts are made
+    _set(monkeypatch, guardrail_token_budget=40_000, guardrail_token_budget_attempts=2,
+         llm_max_output_tokens=4000, llm_provider="groq", llm_fallback_providers="",
+         guardrail_grounding_flags=False, guardrail_prompt_guard=False)
+    from app.tools import llm_tool
+
+    calls = []
+
+    async def always_cut_off(provider, prompt, system, **kwargs):
+        calls.append(prompt.split("\n", 1)[0])
+        # A reply cut off at the output cap: it fails, and its tokens still count
+        reply = llm_tool.LLMReply(text='{"half', model="m", finish_reason="length",
+                                  input_tokens=len(prompt) // 5 + 400, output_tokens=4000)
+        raise llm_tool.LLMIncompleteReply("cut off", reply)
+
+    # Sets up the four agents, then swaps in a provider that always fails
+    _agents_that_call_the_model(monkeypatch, failing_first=set())
+    monkeypatch.setattr(llm_tool, "_call_provider", always_cut_off)
+    job_id = _seed_meeting("job-long-failing")
+
+    asyncio.run(routes_meetings._process_extractions(meeting_id=job_id, transcript_text=LONG_TRANSCRIPT))
+
+    meeting = _meeting(job_id)
+    assert meeting.status == "failed"
+    assert "token budget for this meeting" in meeting.error
+    # Every agent got its two calls (a fixed 40,000 would have stopped after 3),
+    # and the budget still ended the run before all 12 attempts
+    assert all(calls.count(name) >= 2 for name in ("action_items", "timeline", "decisions", "summary"))
+    assert len(calls) < 12

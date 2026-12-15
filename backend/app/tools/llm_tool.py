@@ -114,6 +114,43 @@ def token_budget(limit: int):
         _meeting_budget.reset(reset)
 
 
+# Estimating a prompt's size without a tokenizer. Measured on the evaluation's calls
+# (gpt-oss-20b, English): transcripts ran 4.8 to 5.2 characters per token, and each
+# agent's instructions added 350 to 570 tokens. Both figures below round towards more
+# tokens. Scripts such as Chinese, Japanese or Arabic take far fewer characters per
+# token, so every character outside ASCII is counted as a whole token.
+_CHARS_PER_TOKEN = 4
+_PROMPT_OVERHEAD_TOKENS = 600
+# The output allowance when LLM_MAX_OUTPUT_TOKENS is 0 (the provider's own default applies)
+_UNCAPPED_OUTPUT_TOKENS = 4000
+
+
+def estimate_prompt_tokens(transcript_text: str) -> int:
+    """A generous estimate of the input tokens for one agent call on this transcript."""
+    other = sum(1 for char in transcript_text if not char.isascii())
+    ascii_chars = len(transcript_text) - other
+    return -(-ascii_chars // _CHARS_PER_TOKEN) + other + _PROMPT_OVERHEAD_TOKENS
+
+
+def meeting_token_budget(transcript_text: str, agents: int) -> int:
+    """The token budget for one meeting's agents. 0 means no budget.
+
+    The configured budget, raised for a long transcript so that each agent can
+    make GUARDRAIL_TOKEN_BUDGET_ATTEMPTS full calls. Without this, a long meeting
+    used the whole budget on the agents' first calls and no retry could run.
+    The budget is checked before each call, so the calls already under way when it
+    runs out can take the total somewhat past it.
+    """
+    settings = get_settings()
+    configured = settings.guardrail_token_budget
+    attempts = settings.guardrail_token_budget_attempts
+    if configured <= 0 or attempts <= 0:
+        return configured
+    output = settings.llm_max_output_tokens if settings.llm_max_output_tokens > 0 else _UNCAPPED_OUTPUT_TOKENS
+    per_call = estimate_prompt_tokens(transcript_text) + output
+    return max(configured, agents * attempts * per_call)
+
+
 def _check_budget() -> None:
     budget = _meeting_budget.get()
     if budget is not None and budget["used"] >= budget["limit"]:

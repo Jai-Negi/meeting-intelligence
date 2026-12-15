@@ -282,3 +282,78 @@ def test_a_set_temperature_is_sent_and_an_empty_one_is_not(monkeypatch):
 
     _set(monkeypatch, llm_temperature="")
     assert "temperature" not in llm_tool.groq_request_body([], "m", None, "x")
+
+
+# the meeting's budget grows with its transcript
+
+
+def _budget_settings(monkeypatch, budget=40_000, attempts=2, output_cap=4000):
+    _set(monkeypatch, guardrail_token_budget=budget, guardrail_token_budget_attempts=attempts,
+         llm_max_output_tokens=output_cap)
+
+
+def test_the_estimate_rounds_up_and_adds_the_instructions():
+    assert llm_tool.estimate_prompt_tokens("") == 600
+    assert llm_tool.estimate_prompt_tokens("x" * 4000) == 1000 + 600
+    assert llm_tool.estimate_prompt_tokens("x" * 4001) == 1001 + 600
+
+
+def test_each_character_outside_ascii_counts_as_a_whole_token():
+    # Chinese and similar scripts run about 1 to 2 characters per token
+    assert llm_tool.estimate_prompt_tokens("会议" * 500) == 1000 + 600
+    assert llm_tool.estimate_prompt_tokens("x" * 400 + "é" * 10) == 100 + 10 + 600
+
+
+def test_a_long_non_english_meeting_gets_a_matching_budget(monkeypatch):
+    _budget_settings(monkeypatch)
+
+    # 20,000 Chinese characters: 4 agents x 2 calls x (20,000 + 600 + 4000)
+    assert llm_tool.meeting_token_budget("会议" * 10_000, agents=4) == 196_800
+
+
+def test_a_negative_attempts_setting_is_refused_at_startup():
+    from pydantic import ValidationError
+
+    from app.config import Settings
+
+    with pytest.raises(ValidationError):
+        Settings(guardrail_token_budget_attempts=-1)
+
+
+def test_a_short_meeting_keeps_the_configured_budget(monkeypatch):
+    _budget_settings(monkeypatch)
+
+    # 4 agents x 2 calls x (250 + 600 + 4000) = 38,800, under the configured 40,000
+    assert llm_tool.meeting_token_budget("x" * 1000, agents=4) == 40_000
+
+
+def test_a_long_meeting_gets_room_for_each_agent_to_call_twice(monkeypatch):
+    _budget_settings(monkeypatch)
+
+    # About an hour of talk: 4 agents x 2 calls x (15,000 + 600 + 4000)
+    assert llm_tool.meeting_token_budget("x" * 60_000, agents=4) == 156_800
+
+
+def test_the_budget_scales_with_the_number_of_agents_and_attempts(monkeypatch):
+    _budget_settings(monkeypatch, budget=1, attempts=3, output_cap=1000)
+
+    assert llm_tool.meeting_token_budget("x" * 4000, agents=2) == 2 * 3 * (1000 + 600 + 1000)
+
+
+def test_no_output_cap_assumes_the_usual_cap(monkeypatch):
+    _budget_settings(monkeypatch, budget=1, output_cap=0)
+
+    assert llm_tool.meeting_token_budget("x" * 4000, agents=1) == 2 * (1000 + 600 + 4000)
+
+
+def test_attempts_of_zero_keep_the_budget_fixed(monkeypatch):
+    _budget_settings(monkeypatch, attempts=0)
+
+    assert llm_tool.meeting_token_budget("x" * 60_000, agents=4) == 40_000
+
+
+@pytest.mark.parametrize("attempts", [0, 2])
+def test_a_budget_of_zero_stays_off_for_any_meeting(monkeypatch, attempts):
+    _budget_settings(monkeypatch, budget=0, attempts=attempts)
+
+    assert llm_tool.meeting_token_budget("x" * 60_000, agents=4) == 0
