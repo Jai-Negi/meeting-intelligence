@@ -49,6 +49,79 @@ def test_each_ungrounded_detail_is_flagged_on_its_item(task, code):
     assert [(f.kind, f.item_index, f.code) for f in flags] == [("action_item", 1, code)]
 
 
+@pytest.mark.parametrize(
+    "transcript, task",
+    [("Order thirty chairs for the launch.", _task("Order 30 chairs")),
+     ("Order 30 chairs for the launch.", _task("Order thirty chairs")),
+     ("We need thirty-five chairs.", _task("Order 35 chairs")),
+     ("We need thirty five chairs.", _task("Order thirty-five chairs")),
+     ("Order twenty one chairs.", _task("Order 21 chairs")),
+     ("The review happens on Mondays.", _task("Book the room", due="Monday")),
+     ("The review happens on Monday.", _task("Run the review on Mondays")),
+     ("The review happens on Monday.", _task("Book the room", due="Mondays")),
+     ("Send it by 3 May.", _task("Send it", due="3rd of May")),
+     ("Send it by the 3rd of May.", _task("Send it", due="3 May")),
+     ("Send it by May 21st.", _task("Send it by 21 May")),
+     ("Send it by the twentieth of May.", _task("Send it", due="20 May")),
+     ("Send it by 20 May.", _task("Send it", due="the twentieth of May")),
+     ("Training is the week of the twenty fifth of May.", _task("Run training in the week of 25 May")),
+     ("We start on the second of June.", _task("Start the pilot", due="2 June")),
+     ("Cloud spend was twelve thousand four hundred dollars over.", _task("Cut the 12,400 dollar overspend")),
+     ("We have a budget of 12 thousand dollars.", _task("Keep the print run under 12000 dollars")),
+     ("We spent thirty one thousand of the forty eight thousand.", _task("Report 31000 spent of 48000")),
+     ("The campaign is now 8k.", _task("Plan the campaign at 8000 dollars")),
+     ("The campaign is now eight thousand.", _task("Plan the campaign at 8k")),
+     ("It costs four hundred and fifty dollars.", _task("Pay the 450 dollars")),
+     ("Priya, can you send the deck?", _task("Send the deck", "Priya Sharma")),
+     ("Sam and Priya will draft it.", _task("Draft it", "Sam and Priya")),
+     ("Sam and Priya will draft it.", _task("Draft it", "Sam Lee & Priya Sharma"))],
+)
+def test_a_detail_said_another_way_is_not_flagged(transcript, task):
+    assert grounding.grounding_flags(transcript, [task], []) == []
+
+
+@pytest.mark.parametrize(
+    "transcript, task, code",
+    [("Order thirty chairs.", _task("Order 40 chairs"), "number_not_in_transcript"),
+     ("Order 30 chairs.", _task("Order thirty-five chairs"), "number_not_in_transcript"),
+     ("We need thirty five chairs.", _task("Order 30 chairs and 5 tables"), None),
+     ("Send it by 3 May.", _task("Send it", due="4th of May"), "due_date_not_in_transcript"),
+     ("The budget is twelve thousand.", _task("Keep it under 13000"), "number_not_in_transcript"),
+     ("The budget is twelve thousand.", _task("Keep it under 12"), None),
+     ("Send it by the twentieth of May.", _task("Send it", due="21 May"), "due_date_not_in_transcript"),
+     ("Send it by the twentieth of May.", _task("Send it by 21 May"), "number_not_in_transcript"),
+     ("The campaign is now 8k.", _task("Plan the campaign at 800"), "number_not_in_transcript"),
+     ("The campaign is now 800.", _task("Plan the campaign at 8k"), "number_not_in_transcript"),
+     ("The review happens on Mondays.", _task("Book the room", due="Tuesdays"), "due_date_not_in_transcript"),
+     ("Priya, can you send the deck?", _task("Send the deck", "Olivia Sharma"), "owner_not_in_transcript"),
+     ("Sharma, can you send the deck?", _task("Send the deck", "P. Sharma"), "owner_not_in_transcript"),
+     ("Priya, can you send the deck?", _task("Send the deck", "Priyanka Rao"), "owner_not_in_transcript"),
+     ("Sam will draft it.", _task("Draft it", "Sam and Priya"), "owner_not_in_transcript"),
+     ("Sam will draft it.", _task("Draft it", "Sam, Priya Sharma"), "owner_not_in_transcript")],
+)
+def test_a_detail_the_meeting_never_gives_is_still_flagged(transcript, task, code):
+    """The looser matching must not hide a real gap. None marks a case where the transcript's
+    number also gives its parts ("thirty five" gives 30 and 5, "twelve thousand" gives 12), so no
+    flag is the expected answer."""
+    codes = [f.code for f in grounding.grounding_flags(transcript, [task], [])]
+
+    assert codes == ([code] if code else [])
+
+
+def test_a_compound_number_in_the_results_is_read_as_one_number():
+    """"thirty five" in the results is 35, not 30 and 5, so it is checked as the number it is."""
+    flags = grounding.grounding_flags("We need 35 chairs.", [_task("Order thirty five chairs")], [])
+
+    assert flags == []
+
+
+def test_a_lone_ordinal_word_in_the_results_is_prose_not_a_number():
+    """"first draft" in a description is not the number 1, so it is not flagged."""
+    flags = grounding.grounding_flags("Write a rough draft.", [_task("Write the first draft")], [])
+
+    assert flags == []
+
+
 def test_empty_owner_placeholders_are_not_flagged():
     assert grounding.grounding_flags(TRANSCRIPT, [_task("Send the deck", "Unassigned", "TBD")], []) == []
 
