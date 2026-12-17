@@ -343,9 +343,73 @@ def test_a_crash_does_not_overwrite_a_meeting_that_already_finished(client, monk
     finally:
         db.close()
 
-    routes_meetings._mark_failed_if_processing(job_id, "should not be written")
+    asyncio.run(routes_meetings._mark_failed_if_processing(job_id, "should not be written"))
 
     assert client.get(f"/meetings/{job_id}").json()["status"] == "completed"
+
+
+def _locked_database(monkeypatch, failing_commits):
+    """Sessions whose first failing_commits commits fail the way a locked SQLite database does."""
+    from sqlalchemy.exc import OperationalError
+
+    failures = {"left": failing_commits}
+
+    def session():
+        db = SessionLocal()
+        real_commit = db.commit
+
+        def commit():
+            if failures["left"] > 0:
+                failures["left"] -= 1
+                raise OperationalError("UPDATE meetings", {}, Exception("database is locked"))
+            real_commit()
+
+        db.commit = commit
+        return db
+
+    monkeypatch.setattr(routes_meetings, "SessionLocal", session)
+    monkeypatch.setattr(routes_meetings, "MARK_FAILED_RETRY_SECONDS", 0)
+
+
+def _crash_the_pipeline(monkeypatch):
+    async def crash(*args, **kwargs):
+        raise RuntimeError("the pipeline crashed")
+
+    monkeypatch.setattr(routes_meetings, "_run_pipeline", crash)
+
+
+def test_a_failure_that_cannot_be_saved_at_first_is_saved_on_the_second_try(client, monkeypatch, caplog):
+    job_id = _seed_meeting()
+    _crash_the_pipeline(monkeypatch)
+    _locked_database(monkeypatch, failing_commits=1)
+
+    asyncio.run(routes_meetings._process_transcription(job_id, Path("standup.mp3")))
+
+    body = client.get(f"/meetings/{job_id}").json()
+    assert body["status"] == "failed"
+    assert body["error"] == routes_meetings.UNEXPECTED_ERROR_MESSAGE
+    assert "could not save the meeting as failed, trying again" in caplog.text
+
+
+def test_when_the_failure_can_never_be_saved_it_is_logged_and_start_up_recovers_it(client, monkeypatch, caplog):
+    from app.database.maintenance import INTERRUPTED_MESSAGE, fail_interrupted_jobs
+
+    job_id = _seed_meeting()
+    _crash_the_pipeline(monkeypatch)
+    _locked_database(monkeypatch, failing_commits=routes_meetings.MARK_FAILED_ATTEMPTS)
+
+    # The background job ends quietly instead of raising out of the task
+    asyncio.run(routes_meetings._process_transcription(job_id, Path("standup.mp3")))
+
+    assert client.get(f"/meetings/{job_id}").json()["status"] == "processing"
+    errors = [r for r in caplog.records if r.levelname == "ERROR" and "stays on processing" in r.getMessage()]
+    assert len(errors) == 1
+    assert errors[0].meeting_id == job_id
+
+    # The next start-up marks it failed, so it is never stuck for good
+    assert fail_interrupted_jobs() == 1
+    body = client.get(f"/meetings/{job_id}").json()
+    assert (body["status"], body["error"]) == ("failed", INTERRUPTED_MESSAGE)
 
 
 def test_meeting_is_only_completed_once_extractions_are_saved(client, monkeypatch):
