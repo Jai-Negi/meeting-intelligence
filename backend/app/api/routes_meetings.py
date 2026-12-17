@@ -78,7 +78,7 @@ async def _process_transcription(meeting_id: str, file_path: Path) -> None:
         except Exception as exc:
             span.set_attribute("error.type", type(exc).__name__)
             logger.exception("pipeline crashed", extra={"meeting_id": meeting_id})
-            _mark_failed_if_processing(meeting_id, UNEXPECTED_ERROR_MESSAGE)
+            await _mark_failed_if_processing(meeting_id, UNEXPECTED_ERROR_MESSAGE)
 
         _record_outcome(span, meeting_id)
 
@@ -102,16 +102,40 @@ def _record_failed_steps(steps: list[str]) -> None:
     trace.get_current_span().set_attribute("app.meeting.failed_steps", steps)
 
 
-def _mark_failed_if_processing(meeting_id: str, error: str) -> None:
-    db = SessionLocal()
-    try:
-        meeting = db.query(Meeting).filter_by(id=meeting_id).first()
-        if meeting is not None and meeting.status == "processing":
-            meeting.status = "failed"
-            meeting.error = error
-            db.commit()
-    finally:
-        db.close()
+# Saving a failure is tried this many times, this many seconds apart, so a briefly locked
+# database does not leave the meeting on "processing"
+MARK_FAILED_ATTEMPTS = 2
+MARK_FAILED_RETRY_SECONDS = 0.5
+
+
+async def _mark_failed_if_processing(meeting_id: str, error: str) -> None:
+    """Marks a meeting that is still processing as failed. A meeting that already finished is left alone.
+
+    Each attempt uses a fresh session; closing a session rolls back whatever the failed attempt left
+    half done. If every attempt fails, the meeting stays on "processing" until the next start-up,
+    which marks it failed (fail_interrupted_jobs), and the error log says so.
+    """
+    for attempt in range(1, MARK_FAILED_ATTEMPTS + 1):
+        db = SessionLocal()
+        try:
+            meeting = db.query(Meeting).filter_by(id=meeting_id).first()
+            if meeting is not None and meeting.status == "processing":
+                meeting.status = "failed"
+                meeting.error = error
+                db.commit()
+            return
+        except Exception:
+            last_attempt = attempt == MARK_FAILED_ATTEMPTS
+            logger.exception(
+                "could not save the meeting as failed; it stays on processing until the next start-up"
+                if last_attempt else "could not save the meeting as failed, trying again",
+                extra={"meeting_id": meeting_id, "attempt": attempt},
+            )
+            if last_attempt:
+                return
+        finally:
+            db.close()
+        await asyncio.sleep(MARK_FAILED_RETRY_SECONDS)
 
 
 async def _run_pipeline(meeting_id: str, file_path: Path) -> None:
