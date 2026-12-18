@@ -407,6 +407,9 @@ async def upload_meeting(
     max_size_mb = settings.effective_max_upload_mb
     max_size_bytes = max_size_mb * 1024 * 1024
     size_bytes = 0
+    # The file is removed whenever the upload does not end with a saved meeting: a refused
+    # file, a full disk, a cancelled request or a failed commit, so no file is left behind
+    # that no meeting points to.
     try:
         with destination.open("wb") as out:
             while chunk := await file.read(UPLOAD_CHUNK_BYTES):
@@ -415,18 +418,25 @@ async def upload_meeting(
                     raise UploadValidationError(f"file exceeds the {max_size_mb}MB limit")
                 out.write(chunk)
         validate_upload_size(size_bytes, max_size_mb)
+
+        meeting = Meeting(
+            id=job_id,
+            filename=file.filename,
+            file_path=str(destination),
+            status="processing",
+        )
+        db.add(meeting)
+        db.commit()
     except UploadValidationError as exc:
         destination.unlink(missing_ok=True)
         raise HTTPException(status_code=400, detail=str(exc))
-
-    meeting = Meeting(
-        id=job_id,
-        filename=file.filename,
-        file_path=str(destination),
-        status="processing",
-    )
-    db.add(meeting)
-    db.commit()
+    except BaseException as exc:
+        destination.unlink(missing_ok=True)
+        logger.warning(
+            "upload not saved, its file was removed",
+            extra={"job_id": job_id, "error_type": type(exc).__name__},
+        )
+        raise
 
     logger.info(
         "meeting uploaded", extra={"job_id": job_id, "uploaded_filename": file.filename}
