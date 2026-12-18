@@ -624,3 +624,93 @@ def test_a_bad_model_reply_never_leaks_into_errors_logs_spans_or_the_meeting(cli
 
     for span in spans():
         assert "SENTINEL" not in str(dict(span.attributes)) + (span.status.description or "")
+
+
+def test_a_meetings_lists_come_back_in_the_order_they_were_saved(client):
+    """Flags point at items by position, so every list must keep the order it was saved in,
+    whatever order the database would otherwise return. Indexes on a text column make SQLite
+    return rows sorted by that text, as a new index could in real use."""
+    from sqlalchemy import text
+
+    from app.database.models import (
+        ActionItem, Decision, ResultFlag, TimelineEvent, Transcript, TranscriptSegment,
+    )
+
+    job_id = _seed_meeting()
+    saved = ["Charlie", "Alpha", "Bravo"]
+    db = SessionLocal()
+    try:
+        transcript = Transcript(meeting_id=job_id, text="t", language="en")
+        db.add(transcript)
+        db.flush()
+        for i, word in enumerate(saved):
+            db.add(ActionItem(meeting_id=job_id, description=word))
+            db.add(Decision(meeting_id=job_id, decision=word))
+            db.add(TimelineEvent(meeting_id=job_id, topic=word, summary=word))
+            db.add(ResultFlag(meeting_id=job_id, kind="action_item", item_index=i, code="c", detail=word))
+            db.add(TranscriptSegment(transcript_id=transcript.id, start=float(i), end=float(i + 1), text=word))
+        db.commit()
+        for table, column in [("action_items", "description"), ("decisions", "decision"),
+                              ("timeline_events", "topic"), ("result_flags", "detail")]:
+            db.execute(text(f"CREATE INDEX test_order_{table} ON {table} (meeting_id, {column})"))
+        db.execute(text("CREATE INDEX test_order_segments ON transcript_segments (transcript_id, text)"))
+        db.commit()
+    finally:
+        db.close()
+
+    body = client.get(f"/meetings/{job_id}").json()
+
+    assert [a["description"] for a in body["action_items"]] == saved
+    assert [d["decision"] for d in body["decisions"]] == saved
+    assert [t["topic"] for t in body["timeline"]] == saved
+    assert [(f["item_index"], f["detail"]) for f in body["flags"]] == list(enumerate(saved))
+    assert [s["text"] for s in body["segments"]] == saved
+
+
+def _uploads_left(tmp_path) -> list:
+    uploads = tmp_path / "uploads"
+    return list(uploads.iterdir()) if uploads.exists() else []
+
+
+def test_a_file_name_too_long_to_store_is_refused_with_a_400(client, no_background, tmp_path):
+    response = _upload(client, name="a" * 300 + ".mp3")
+
+    assert response.status_code == 400
+    assert "file name is too long" in response.json()["detail"]
+    assert _meeting_count() == 0
+    assert _uploads_left(tmp_path) == []
+
+
+def test_a_disk_that_fills_up_mid_upload_leaves_no_file_behind(client, no_background, tmp_path, monkeypatch):
+    from starlette.datastructures import UploadFile
+
+    reads = []
+
+    async def read_then_fill_the_disk(self, size=-1):
+        reads.append(size)
+        if len(reads) == 1:
+            return b"the first chunk is written"
+        raise OSError(28, "No space left on device")
+
+    monkeypatch.setattr(UploadFile, "read", read_then_fill_the_disk)
+
+    with pytest.raises(OSError, match="No space left"):
+        _upload(client)
+
+    assert _meeting_count() == 0
+    assert _uploads_left(tmp_path) == []
+
+
+def test_a_failed_commit_leaves_no_file_behind(client, no_background, tmp_path, monkeypatch):
+    from sqlalchemy.exc import OperationalError
+    from sqlalchemy.orm import Session
+
+    def locked(self):
+        raise OperationalError("INSERT INTO meetings", {}, Exception("database is locked"))
+
+    with monkeypatch.context() as patch, pytest.raises(OperationalError):
+        patch.setattr(Session, "commit", locked)
+        _upload(client)
+
+    assert _meeting_count() == 0
+    assert _uploads_left(tmp_path) == []
