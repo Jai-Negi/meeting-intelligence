@@ -32,7 +32,14 @@ class TranscriptionAgent(BaseAgent):
         # would start a second transcription next to the one still running.
         self.retry_on_timeout = self.provider != "local"
 
+    def _run_timeout(self) -> float | None:
+        # Local Whisper applies the timeout itself, so the time a meeting waits for its turn
+        # (one local transcription runs at a time) does not count towards it
+        return None if self.provider == "local" else self.timeout_seconds
+
     async def run(self, file_path: str | Path, **kwargs: Any) -> TranscriptResult:
         if self.provider == "groq":
             return await transcribe_audio_groq(file_path=file_path)
-        return await transcribe_audio(file_path=file_path, model_size=self.model_size)
+        return await transcribe_audio(
+            file_path=file_path, model_size=self.model_size, timeout_seconds=self.timeout_seconds
+        )
