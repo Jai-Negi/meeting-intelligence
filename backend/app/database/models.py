@@ -1,7 +1,7 @@
 import uuid
 from datetime import datetime, timezone
 
-from sqlalchemy import JSON, DateTime, Float, ForeignKey, Integer, String, Text
+from sqlalchemy import JSON, DateTime, Float, ForeignKey, Integer, String, Text, literal_column
 from sqlalchemy.orm import DeclarativeBase, Mapped, mapped_column, relationship
 
 
@@ -15,6 +15,18 @@ def _new_uuid() -> str:
 
 def _utcnow() -> datetime:
     return datetime.now(timezone.utc)
+
+
+def _in_saved_order(table: str):
+    """Loads a meeting's rows in the order they were saved.
+
+    Flags point at items by their position, and transcript segments and timeline events must
+    keep their order, so these lists cannot be left in whatever order the database returns.
+    The ids are random and rows saved together can share a timestamp, so neither gives that
+    order; SQLite's rowid does, because it only grows as rows are added. A position column
+    would replace this, but it changes the schema, so it waits for migrations (Alembic).
+    """
+    return lambda: literal_column(f"{table}.rowid")
 
 
 class Meeting(Base):
@@ -41,19 +53,19 @@ class Meeting(Base):
         back_populates="meeting", uselist=False, cascade="all, delete-orphan"
     )
     action_items: Mapped[list["ActionItem"]] = relationship(
-        back_populates="meeting", cascade="all, delete-orphan"
+        back_populates="meeting", cascade="all, delete-orphan", order_by=_in_saved_order("action_items")
     )
     timeline_events: Mapped[list["TimelineEvent"]] = relationship(
-        back_populates="meeting", cascade="all, delete-orphan"
+        back_populates="meeting", cascade="all, delete-orphan", order_by=_in_saved_order("timeline_events")
     )
     decisions: Mapped[list["Decision"]] = relationship(
-        back_populates="meeting", cascade="all, delete-orphan"
+        back_populates="meeting", cascade="all, delete-orphan", order_by=_in_saved_order("decisions")
     )
     summary: Mapped["Summary | None"] = relationship(
         back_populates="meeting", uselist=False, cascade="all, delete-orphan"
     )
     flags: Mapped[list["ResultFlag"]] = relationship(
-        back_populates="meeting", cascade="all, delete-orphan"
+        back_populates="meeting", cascade="all, delete-orphan", order_by=_in_saved_order("result_flags")
     )
 
 
@@ -74,7 +86,7 @@ class Transcript(Base):
 
     meeting: Mapped["Meeting"] = relationship(back_populates="transcript")
     segments: Mapped[list["TranscriptSegment"]] = relationship(
-        back_populates="transcript", cascade="all, delete-orphan"
+        back_populates="transcript", cascade="all, delete-orphan", order_by=_in_saved_order("transcript_segments")
     )
 
 
