@@ -15,8 +15,9 @@ function vars(v: Record<string, string | number>): CSSProperties {
 
 /**
  * The pinned scroll story. The markup is the static sequence: six scenes, each with a caption and a
- * window at its end state. On a wide screen, with motion allowed and JavaScript on, story-pinned.css pins one
- * stage and the scroll driver feeds it a progress number. Nothing here depends on hydration.
+ * window at its end state. On a wide screen with motion allowed, once the scroll driver has started and marked
+ * the section data-pinned, story-pinned.css pins one stage and the driver feeds it a progress number. The static
+ * sequence needs no script, so it stays readable if the driver never loads.
  */
 export function Story() {
   return (
