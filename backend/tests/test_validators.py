@@ -78,3 +78,29 @@ def test_a_narrower_allowed_set_is_enforced_and_listed():
             allowed_extensions=GROQ_AUDIO_EXTENSIONS,
         )
     assert ".aac" not in str(exc.value).split("Allowed types:")[1]
+
+
+# file name length
+
+from app.tools.validators import MAX_FILENAME_BYTES, validate_upload_name  # noqa: E402
+
+
+def test_a_file_name_at_the_length_limit_passes():
+    validate_upload_name("a" * (MAX_FILENAME_BYTES - 4) + ".mp3")
+
+
+def test_a_file_name_over_the_length_limit_is_refused():
+    with pytest.raises(UploadValidationError, match="file name is too long"):
+        validate_upload_name("a" * (MAX_FILENAME_BYTES - 3) + ".mp3")
+
+
+def test_the_length_limit_counts_bytes_so_a_long_non_english_name_is_refused():
+    # 70 characters of 3 bytes each is 210 bytes, over the limit though under 200 characters
+    with pytest.raises(UploadValidationError, match="file name is too long"):
+        validate_upload_name("会" * 66 + ".mp3")
+
+
+def test_only_the_stored_part_of_the_name_counts_towards_the_limit():
+    """Folders in the name are dropped before the file is stored, so they do not count."""
+    validate_upload_name("folder/" * 50 + "standup.mp3")
+    validate_upload_name("C:\\recordings\\" * 20 + "standup.mp3")
