@@ -78,7 +78,7 @@ async def _process_transcription(meeting_id: str, file_path: Path) -> None:
         except Exception as exc:
             span.set_attribute("error.type", type(exc).__name__)
             logger.exception("pipeline crashed", extra={"meeting_id": meeting_id})
-            _mark_failed_if_processing(meeting_id, UNEXPECTED_ERROR_MESSAGE)
+            await _mark_failed_if_processing(meeting_id, UNEXPECTED_ERROR_MESSAGE)
 
         _record_outcome(span, meeting_id)
 
@@ -102,16 +102,40 @@ def _record_failed_steps(steps: list[str]) -> None:
     trace.get_current_span().set_attribute("app.meeting.failed_steps", steps)
 
 
-def _mark_failed_if_processing(meeting_id: str, error: str) -> None:
-    db = SessionLocal()
-    try:
-        meeting = db.query(Meeting).filter_by(id=meeting_id).first()
-        if meeting is not None and meeting.status == "processing":
-            meeting.status = "failed"
-            meeting.error = error
-            db.commit()
-    finally:
-        db.close()
+# Saving a failure is tried this many times, this many seconds apart, so a briefly locked
+# database does not leave the meeting on "processing"
+MARK_FAILED_ATTEMPTS = 2
+MARK_FAILED_RETRY_SECONDS = 0.5
+
+
+async def _mark_failed_if_processing(meeting_id: str, error: str) -> None:
+    """Marks a meeting that is still processing as failed. A meeting that already finished is left alone.
+
+    Each attempt uses a fresh session; closing a session rolls back whatever the failed attempt left
+    half done. If every attempt fails, the meeting stays on "processing" until the next start-up,
+    which marks it failed (fail_interrupted_jobs), and the error log says so.
+    """
+    for attempt in range(1, MARK_FAILED_ATTEMPTS + 1):
+        db = SessionLocal()
+        try:
+            meeting = db.query(Meeting).filter_by(id=meeting_id).first()
+            if meeting is not None and meeting.status == "processing":
+                meeting.status = "failed"
+                meeting.error = error
+                db.commit()
+            return
+        except Exception:
+            last_attempt = attempt == MARK_FAILED_ATTEMPTS
+            logger.exception(
+                "could not save the meeting as failed; it stays on processing until the next start-up"
+                if last_attempt else "could not save the meeting as failed, trying again",
+                extra={"meeting_id": meeting_id, "attempt": attempt},
+            )
+            if last_attempt:
+                return
+        finally:
+            db.close()
+        await asyncio.sleep(MARK_FAILED_RETRY_SECONDS)
 
 
 async def _run_pipeline(meeting_id: str, file_path: Path) -> None:
@@ -214,13 +238,21 @@ async def _process_extractions(meeting_id: str, transcript_text: str, flags: lis
             summary_agent.execute(transcript_text=transcript_text),
         )
 
+    # The grounding check runs on its own: if it crashes, the four results are still saved,
+    # without grounding flags, and the meeting says the flag checks could not run.
+    flag_check_failed = False
     if settings.guardrail_grounding_flags:
-        flags += grounding_flags(
-            transcript_text,
-            action_result.data if action_result.success else [],
-            decision_result.data if decision_result.success else [],
-            summary_result.data if summary_result.success else None,
-        )
+        try:
+            flags += grounding_flags(
+                transcript_text,
+                action_result.data if action_result.success else [],
+                decision_result.data if decision_result.success else [],
+                summary_result.data if summary_result.success else None,
+            )
+        except Exception:
+            flag_check_failed = True
+            logger.exception("grounding check crashed, saving the results without its flags",
+                             extra={"meeting_id": meeting_id})
 
     steps = (
         ("action items", action_result),
@@ -233,8 +265,60 @@ async def _process_extractions(meeting_id: str, transcript_text: str, flags: lis
         for step, result in steps
         if not result.success
     ]
-    _record_failed_steps([step for step, result in steps if not result.success])
+    for step, result in steps:
+        if not result.success:
+            logger.warning(_STEP_FAILED_LOG[step], extra={"meeting_id": meeting_id, "error": result.error})
+    # Partial results are kept, but a failed step is recorded on the meeting
+    # so "no action items" can be told apart from "action items failed".
+    # If every step failed there is nothing useful, so the meeting fails
+    # and can be retried. A failed flag check never fails the meeting.
+    status = "failed" if len(failures) == len(steps) else "completed"
+    failed_steps = [step for step, result in steps if not result.success]
+    if flag_check_failed:
+        # First, before the "<step> could not be extracted" entries, so the results page shows it
+        # as its own message instead of reading it as part of the last failed step's reason
+        failures.insert(0, FLAG_CHECK_FAILED_MESSAGE)
+        failed_steps.append("flag checks")
+    _record_failed_steps(failed_steps)
 
+    results = (action_result, timeline_result, decision_result, summary_result)
+    # A briefly locked database gets a second try. If saving still fails, the flags are left
+    # out in case they are the cause, so the four results are not thrown away. Only when the
+    # results themselves cannot be saved does the error reach the crash handler.
+    attempts = (flags, flags, None)
+    for attempt, attempt_flags in enumerate(attempts, start=1):
+        error_parts = failures if attempt_flags is not None or not flags else [FLAG_SAVE_FAILED_MESSAGE, *failures]
+        try:
+            _save_extractions(meeting_id, results, attempt_flags or [], status, "; ".join(error_parts) or None)
+        except Exception:
+            if attempt == len(attempts):
+                raise
+            logger.exception("could not save the results, trying again",
+                             extra={"meeting_id": meeting_id, "attempt": attempt})
+            await asyncio.sleep(SAVE_RETRY_SECONDS)
+            continue
+        if attempt_flags:
+            trace.get_current_span().set_attribute("app.meeting.flags", [flag.code for flag in attempt_flags])
+        logger.info("extractions saved", extra={"meeting_id": meeting_id})
+        return
+
+
+_STEP_FAILED_LOG = {
+    "action items": "action item extraction failed",
+    "timeline": "timeline extraction failed",
+    "decisions": "decision extraction failed",
+    "summary": "summary failed",
+}
+FLAG_CHECK_FAILED_MESSAGE = ("flag checks could not run: an unexpected error stopped them, so owners, dates and numbers "
+                             "were not checked against the transcript")
+FLAG_SAVE_FAILED_MESSAGE = "flag checks could not be saved: the results were saved without their flags"
+SAVE_RETRY_SECONDS = 0.5
+
+
+def _save_extractions(meeting_id: str, results: tuple, flags: list[Flag], status: str, error: str | None) -> None:
+    """Saves the four agents' results, the flags and the meeting's final status in one commit.
+    A failed commit leaves nothing behind: closing the session rolls it back."""
+    action_result, timeline_result, decision_result, summary_result = results
     db = SessionLocal()
     try:
         if summary_result.success:
@@ -244,11 +328,6 @@ async def _process_extractions(meeting_id: str, transcript_text: str, flags: lis
                     overview=summary_result.data.overview,
                     key_points=summary_result.data.key_points,
                 )
-            )
-        else:
-            logger.warning(
-                "summary failed",
-                extra={"meeting_id": meeting_id, "error": summary_result.error},
             )
 
         if action_result.success:
@@ -261,11 +340,6 @@ async def _process_extractions(meeting_id: str, transcript_text: str, flags: lis
                         due_date=item.due_date,
                     )
                 )
-        else:
-            logger.warning(
-                "action item extraction failed",
-                extra={"meeting_id": meeting_id, "error": action_result.error},
-            )
 
         if timeline_result.success:
             for event in timeline_result.data:
@@ -277,11 +351,6 @@ async def _process_extractions(meeting_id: str, transcript_text: str, flags: lis
                         approx_time=event.approx_time,
                     )
                 )
-        else:
-            logger.warning(
-                "timeline extraction failed",
-                extra={"meeting_id": meeting_id, "error": timeline_result.error},
-            )
 
         if decision_result.success:
             for decision in decision_result.data:
@@ -292,29 +361,17 @@ async def _process_extractions(meeting_id: str, transcript_text: str, flags: lis
                         context=decision.context,
                     )
                 )
-        else:
-            logger.warning(
-                "decision extraction failed",
-                extra={"meeting_id": meeting_id, "error": decision_result.error},
-            )
 
-        # Partial results are kept, but a failed step is recorded on the meeting
-        # so "no action items" can be told apart from "action items failed".
-        # If every step failed there is nothing useful, so the meeting fails
-        # and can be retried.
         for flag in flags:
             db.add(ResultFlag(meeting_id=meeting_id, kind=flag.kind, item_index=flag.item_index,
                               code=flag.code, detail=flag.detail))
-        if flags:
-            trace.get_current_span().set_attribute("app.meeting.flags", [flag.code for flag in flags])
 
         meeting = db.query(Meeting).filter_by(id=meeting_id).first()
         if meeting is not None:
-            meeting.status = "failed" if len(failures) == len(steps) else "completed"
-            meeting.error = "; ".join(failures) or None
+            meeting.status = status
+            meeting.error = error
 
         db.commit()
-        logger.info("extractions saved", extra={"meeting_id": meeting_id})
     finally:
         db.close()
 
@@ -350,6 +407,9 @@ async def upload_meeting(
     max_size_mb = settings.effective_max_upload_mb
     max_size_bytes = max_size_mb * 1024 * 1024
     size_bytes = 0
+    # The file is removed whenever the upload does not end with a saved meeting: a refused
+    # file, a full disk, a cancelled request or a failed commit, so no file is left behind
+    # that no meeting points to.
     try:
         with destination.open("wb") as out:
             while chunk := await file.read(UPLOAD_CHUNK_BYTES):
@@ -358,18 +418,25 @@ async def upload_meeting(
                     raise UploadValidationError(f"file exceeds the {max_size_mb}MB limit")
                 out.write(chunk)
         validate_upload_size(size_bytes, max_size_mb)
+
+        meeting = Meeting(
+            id=job_id,
+            filename=file.filename,
+            file_path=str(destination),
+            status="processing",
+        )
+        db.add(meeting)
+        db.commit()
     except UploadValidationError as exc:
         destination.unlink(missing_ok=True)
         raise HTTPException(status_code=400, detail=str(exc))
-
-    meeting = Meeting(
-        id=job_id,
-        filename=file.filename,
-        file_path=str(destination),
-        status="processing",
-    )
-    db.add(meeting)
-    db.commit()
+    except BaseException as exc:
+        destination.unlink(missing_ok=True)
+        logger.warning(
+            "upload not saved, its file was removed",
+            extra={"job_id": job_id, "error_type": type(exc).__name__},
+        )
+        raise
 
     logger.info(
         "meeting uploaded", extra={"job_id": job_id, "uploaded_filename": file.filename}

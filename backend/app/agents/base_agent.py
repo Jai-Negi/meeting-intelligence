@@ -47,6 +47,12 @@ class BaseAgent(ABC):
     # the thread, so a retry would run alongside the attempt it replaces.
     retry_on_timeout: bool = True
 
+    def _run_timeout(self) -> float | None:
+        """The limit put around each run() call. None when run() applies timeout_seconds itself,
+        for example to leave out time spent waiting for its turn; a timeout raised inside run()
+        is then handled the same way."""
+        return self.timeout_seconds
+
     def _backoff_delay(self, attempt: int) -> float:
         """Base delay doubled per attempt, scaled to between half and all of it."""
         return self.retry_backoff_seconds * 2 ** (attempt - 1) * random.uniform(0.5, 1.0)
@@ -88,7 +94,7 @@ class BaseAgent(ABC):
                     )
 
                     result = await asyncio.wait_for(
-                        self.run(**kwargs), timeout=self.timeout_seconds
+                        self.run(**kwargs), timeout=self._run_timeout()
                     )
 
                     logger.info(

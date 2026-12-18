@@ -1,13 +1,14 @@
 /*
  * The pinned story: one sticky stage and one live window, driven by the scroll driver.
- * Applies on wide, tall screens (in rem, so larger text falls back too) with motion allowed and
- * JavaScript on, and never when the section carries data-static (the driver or its loader failed).
- * Everything is nested under .story:not([data-static]) so one attribute switches it all off.
+ * Applies on wide, tall screens (in rem, so larger text falls back too) with motion allowed, and only
+ * once the scroll driver has started and marked the section data-pinned. Until then, and if the
+ * driver or its script never loads, the readable static sequence shows instead.
+ * Everything is nested under .story[data-pinned] so one attribute switches it all on or off.
  * The window's own layout (sizes in cqw) is in the second half of this file.
  */
 
 @media (min-width: 56.25rem) and (min-height: 45rem) and (prefers-reduced-motion: no-preference) and (scripting: enabled) {
-  .story:not([data-static]) {
+  .story[data-pinned] {
     overflow: clip;
 
 

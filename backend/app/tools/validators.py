@@ -14,6 +14,11 @@ def allowed_extensions_for(transcription_provider: str) -> set[str]:
     return ALLOWED_AUDIO_EXTENSIONS
 
 
+# The longest file name accepted, in bytes of UTF-8. With the 37-character job id prefix the
+# stored name stays well inside the usual 255-byte limit.
+MAX_FILENAME_BYTES = 200
+
+
 class UploadValidationError(Exception):
     """Raised when an uploaded file fails validation before processing starts."""
 
@@ -24,6 +29,11 @@ def validate_upload_name(
     """Checks the filename and type, which can be done before any bytes are read."""
     if not filename:
         raise UploadValidationError("the uploaded file has no filename")
+
+    # The file is stored as "<job id>_<name>", and most file systems cap a name at 255 bytes,
+    # so a longer name would fail with a server error when the file is opened
+    if len(Path(filename.replace("\\", "/")).name.encode("utf-8")) > MAX_FILENAME_BYTES:
+        raise UploadValidationError("the file name is too long, rename the file to something shorter")
 
     extension = Path(filename).suffix.lower()
     if extension not in allowed_extensions:

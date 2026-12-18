@@ -220,3 +220,33 @@ def test_a_span_started_during_an_attempt_sits_inside_that_attempt(spans):
 
     found = spans()
     assert found["chat some-model"].parent.span_id == found["attempt 1"].context.span_id
+
+
+def test_an_agent_can_apply_its_timeout_inside_run():
+    """With _run_timeout() returning None nothing is put around run(), and a timeout that run()
+    raises itself is still reported and handled as a timeout."""
+
+    class _SelfTimedAgent(BaseAgent):
+        name = "self_timed"
+        timeout_seconds = 0.01
+        retry_on_timeout = False
+        retry_backoff_seconds = 0
+
+        def __init__(self, outcome):
+            self.outcome = outcome
+
+        def _run_timeout(self):
+            return None
+
+        async def run(self, **kwargs):
+            await asyncio.sleep(0.05)  # longer than timeout_seconds, which is not applied around run()
+            if self.outcome == "timeout":
+                raise asyncio.TimeoutError
+            return "done"
+
+    finished = asyncio.run(_SelfTimedAgent("done").execute())
+    timed_out = asyncio.run(_SelfTimedAgent("timeout").execute())
+
+    assert (finished.success, finished.data) == (True, "done")
+    assert (timed_out.success, timed_out.attempts) == (False, 1)
+    assert "timed out after 0.01s" in timed_out.error

@@ -49,6 +49,79 @@ def test_each_ungrounded_detail_is_flagged_on_its_item(task, code):
     assert [(f.kind, f.item_index, f.code) for f in flags] == [("action_item", 1, code)]
 
 
+@pytest.mark.parametrize(
+    "transcript, task",
+    [("Order thirty chairs for the launch.", _task("Order 30 chairs")),
+     ("Order 30 chairs for the launch.", _task("Order thirty chairs")),
+     ("We need thirty-five chairs.", _task("Order 35 chairs")),
+     ("We need thirty five chairs.", _task("Order thirty-five chairs")),
+     ("Order twenty one chairs.", _task("Order 21 chairs")),
+     ("The review happens on Mondays.", _task("Book the room", due="Monday")),
+     ("The review happens on Monday.", _task("Run the review on Mondays")),
+     ("The review happens on Monday.", _task("Book the room", due="Mondays")),
+     ("Send it by 3 May.", _task("Send it", due="3rd of May")),
+     ("Send it by the 3rd of May.", _task("Send it", due="3 May")),
+     ("Send it by May 21st.", _task("Send it by 21 May")),
+     ("Send it by the twentieth of May.", _task("Send it", due="20 May")),
+     ("Send it by 20 May.", _task("Send it", due="the twentieth of May")),
+     ("Training is the week of the twenty fifth of May.", _task("Run training in the week of 25 May")),
+     ("We start on the second of June.", _task("Start the pilot", due="2 June")),
+     ("Cloud spend was twelve thousand four hundred dollars over.", _task("Cut the 12,400 dollar overspend")),
+     ("We have a budget of 12 thousand dollars.", _task("Keep the print run under 12000 dollars")),
+     ("We spent thirty one thousand of the forty eight thousand.", _task("Report 31000 spent of 48000")),
+     ("The campaign is now 8k.", _task("Plan the campaign at 8000 dollars")),
+     ("The campaign is now eight thousand.", _task("Plan the campaign at 8k")),
+     ("It costs four hundred and fifty dollars.", _task("Pay the 450 dollars")),
+     ("Priya, can you send the deck?", _task("Send the deck", "Priya Sharma")),
+     ("Sam and Priya will draft it.", _task("Draft it", "Sam and Priya")),
+     ("Sam and Priya will draft it.", _task("Draft it", "Sam Lee & Priya Sharma"))],
+)
+def test_a_detail_said_another_way_is_not_flagged(transcript, task):
+    assert grounding.grounding_flags(transcript, [task], []) == []
+
+
+@pytest.mark.parametrize(
+    "transcript, task, code",
+    [("Order thirty chairs.", _task("Order 40 chairs"), "number_not_in_transcript"),
+     ("Order 30 chairs.", _task("Order thirty-five chairs"), "number_not_in_transcript"),
+     ("We need thirty five chairs.", _task("Order 30 chairs and 5 tables"), None),
+     ("Send it by 3 May.", _task("Send it", due="4th of May"), "due_date_not_in_transcript"),
+     ("The budget is twelve thousand.", _task("Keep it under 13000"), "number_not_in_transcript"),
+     ("The budget is twelve thousand.", _task("Keep it under 12"), None),
+     ("Send it by the twentieth of May.", _task("Send it", due="21 May"), "due_date_not_in_transcript"),
+     ("Send it by the twentieth of May.", _task("Send it by 21 May"), "number_not_in_transcript"),
+     ("The campaign is now 8k.", _task("Plan the campaign at 800"), "number_not_in_transcript"),
+     ("The campaign is now 800.", _task("Plan the campaign at 8k"), "number_not_in_transcript"),
+     ("The review happens on Mondays.", _task("Book the room", due="Tuesdays"), "due_date_not_in_transcript"),
+     ("Priya, can you send the deck?", _task("Send the deck", "Olivia Sharma"), "owner_not_in_transcript"),
+     ("Sharma, can you send the deck?", _task("Send the deck", "P. Sharma"), "owner_not_in_transcript"),
+     ("Priya, can you send the deck?", _task("Send the deck", "Priyanka Rao"), "owner_not_in_transcript"),
+     ("Sam will draft it.", _task("Draft it", "Sam and Priya"), "owner_not_in_transcript"),
+     ("Sam will draft it.", _task("Draft it", "Sam, Priya Sharma"), "owner_not_in_transcript")],
+)
+def test_a_detail_the_meeting_never_gives_is_still_flagged(transcript, task, code):
+    """The looser matching must not hide a real gap. None marks a case where the transcript's
+    number also gives its parts ("thirty five" gives 30 and 5, "twelve thousand" gives 12), so no
+    flag is the expected answer."""
+    codes = [f.code for f in grounding.grounding_flags(transcript, [task], [])]
+
+    assert codes == ([code] if code else [])
+
+
+def test_a_compound_number_in_the_results_is_read_as_one_number():
+    """"thirty five" in the results is 35, not 30 and 5, so it is checked as the number it is."""
+    flags = grounding.grounding_flags("We need 35 chairs.", [_task("Order thirty five chairs")], [])
+
+    assert flags == []
+
+
+def test_a_lone_ordinal_word_in_the_results_is_prose_not_a_number():
+    """"first draft" in a description is not the number 1, so it is not flagged."""
+    flags = grounding.grounding_flags("Write a rough draft.", [_task("Write the first draft")], [])
+
+    assert flags == []
+
+
 def test_empty_owner_placeholders_are_not_flagged():
     assert grounding.grounding_flags(TRANSCRIPT, [_task("Send the deck", "Unassigned", "TBD")], []) == []
 
@@ -209,6 +282,111 @@ def test_with_the_guardrails_off_there_are_no_flags_and_no_input_checks(client, 
     body = client.get(f"/meetings/{job_id}").json()
     assert body["status"] == "completed"
     assert body["flags"] == []
+
+
+def _crashing_grounding(*args, **kwargs):
+    raise RuntimeError("grounding blew up")
+
+
+def test_a_crashed_grounding_check_keeps_the_results_and_says_the_checks_could_not_run(client, monkeypatch, caplog):
+    _set(monkeypatch, guardrail_grounding_flags=True, guardrail_input_checks=True, guardrail_prompt_guard=False)
+    monkeypatch.setattr(routes_meetings, "grounding_flags", _crashing_grounding)
+    job_id = _seed_meeting("job-grounding-crash")
+    _use_agents(monkeypatch, TRANSCRIPT + " Internet. Internet.", [_task("Send the deck", "Olivia", "Friday")])
+
+    asyncio.run(routes_meetings._process_transcription(job_id, Path("m.mp3")))
+
+    body = client.get(f"/meetings/{job_id}").json()
+    assert body["status"] == "completed"
+    assert [a["owner"] for a in body["action_items"]] == ["Olivia"]
+    assert body["summary"]["overview"] == "o"
+    # The input check's flag is kept; only grounding's are missing
+    assert [(f["kind"], f["code"]) for f in body["flags"]] == [("meeting", "repeated_end_phrase")]
+    assert body["error"] == routes_meetings.FLAG_CHECK_FAILED_MESSAGE
+    assert body["error"].startswith("flag checks could not run")
+    assert "grounding check crashed" in caplog.text
+
+
+def test_a_crashed_grounding_check_comes_before_failed_steps_in_the_error(client, monkeypatch):
+    """The results page and the email read the "<step> could not be extracted" entries; the flag
+    message goes first so neither mistakes it for part of a step's reason."""
+    from app.api.routes_email import _unavailable_steps
+
+    _set(monkeypatch, guardrail_grounding_flags=True, guardrail_input_checks=False, guardrail_prompt_guard=False)
+    monkeypatch.setattr(routes_meetings, "grounding_flags", _crashing_grounding)
+    job_id = _seed_meeting("job-grounding-crash-partial")
+    _use_agents(monkeypatch, TRANSCRIPT, [_task("Send the deck", "Sam", "Friday")])
+    monkeypatch.setattr(routes_meetings, "DecisionAgent", _fake_agent(
+        SimpleNamespace(success=False, data=None, error="timed out", attempts=3)))
+
+    asyncio.run(routes_meetings._process_transcription(job_id, Path("m.mp3")))
+
+    body = client.get(f"/meetings/{job_id}").json()
+    assert body["status"] == "completed"
+    assert body["error"] == f"{routes_meetings.FLAG_CHECK_FAILED_MESSAGE}; decisions could not be extracted: timed out"
+    assert _unavailable_steps(body["error"]) == ["decisions"]
+
+
+def _save_failing(monkeypatch, times):
+    """_save_extractions fails its first `times` calls, the way a locked database would."""
+    real_save = routes_meetings._save_extractions
+    calls = []
+
+    def save(*args):
+        calls.append(len(args[2]))  # how many flags this attempt saves
+        if len(calls) <= times:
+            raise RuntimeError("database is locked")
+        real_save(*args)
+
+    monkeypatch.setattr(routes_meetings, "_save_extractions", save)
+    monkeypatch.setattr(routes_meetings, "SAVE_RETRY_SECONDS", 0)
+    return calls
+
+
+def test_a_save_that_fails_once_is_tried_again_with_everything(client, monkeypatch, caplog):
+    _set(monkeypatch, guardrail_grounding_flags=True, guardrail_input_checks=False, guardrail_prompt_guard=False)
+    job_id = _seed_meeting("job-save-once")
+    _use_agents(monkeypatch, TRANSCRIPT, [_task("Send the deck", "Olivia", "Friday")])
+    calls = _save_failing(monkeypatch, times=1)
+
+    asyncio.run(routes_meetings._process_transcription(job_id, Path("m.mp3")))
+
+    body = client.get(f"/meetings/{job_id}").json()
+    assert calls == [1, 1]
+    assert (body["status"], body["error"]) == ("completed", None)
+    assert [a["owner"] for a in body["action_items"]] == ["Olivia"]
+    assert [f["code"] for f in body["flags"]] == ["owner_not_in_transcript"]
+    assert "could not save the results, trying again" in caplog.text
+
+
+def test_when_saving_keeps_failing_the_results_are_saved_without_their_flags(client, monkeypatch):
+    _set(monkeypatch, guardrail_grounding_flags=True, guardrail_input_checks=False, guardrail_prompt_guard=False)
+    job_id = _seed_meeting("job-save-twice")
+    _use_agents(monkeypatch, TRANSCRIPT, [_task("Send the deck", "Olivia", "Friday")])
+    calls = _save_failing(monkeypatch, times=2)
+
+    asyncio.run(routes_meetings._process_transcription(job_id, Path("m.mp3")))
+
+    body = client.get(f"/meetings/{job_id}").json()
+    assert calls == [1, 1, 0]
+    assert body["status"] == "completed"
+    assert [a["owner"] for a in body["action_items"]] == ["Olivia"]
+    assert body["flags"] == []
+    assert body["error"] == routes_meetings.FLAG_SAVE_FAILED_MESSAGE
+
+
+def test_when_the_results_cannot_be_saved_at_all_the_meeting_fails(client, monkeypatch):
+    _set(monkeypatch, guardrail_grounding_flags=True, guardrail_input_checks=False, guardrail_prompt_guard=False)
+    job_id = _seed_meeting("job-save-never")
+    _use_agents(monkeypatch, TRANSCRIPT, [_task("Send the deck", "Olivia", "Friday")])
+    calls = _save_failing(monkeypatch, times=3)
+
+    asyncio.run(routes_meetings._process_transcription(job_id, Path("m.mp3")))
+
+    body = client.get(f"/meetings/{job_id}").json()
+    assert len(calls) == 3
+    assert (body["status"], body["error"]) == ("failed", routes_meetings.UNEXPECTED_ERROR_MESSAGE)
+    assert body["action_items"] == []
 
 
 def test_a_transcript_with_no_speech_fails_before_any_agent_runs(client, monkeypatch):
