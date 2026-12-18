@@ -19,8 +19,8 @@ def fake_transcribers(monkeypatch):
     """Replaces both transcribers and records which one was used and how."""
     calls = []
 
-    async def local(file_path, model_size="base"):
-        calls.append(("local", str(file_path), model_size))
+    async def local(file_path, model_size="base", timeout_seconds=None):
+        calls.append(("local", str(file_path), model_size, timeout_seconds))
         return _result("from local")
 
     async def groq(file_path):
@@ -42,7 +42,7 @@ def test_local_provider_uses_local_whisper_with_the_model_size(fake_transcribers
 
     assert result.success
     assert result.data.text == "from local"
-    assert fake_transcribers == [("local", "meeting.m4a", "small")]
+    assert fake_transcribers == [("local", "meeting.m4a", "small", TranscriptionAgent.timeout_seconds)]
 
 
 def test_groq_provider_uses_groq(fake_transcribers):
@@ -84,3 +84,41 @@ def test_local_transcription_is_not_retried_after_a_timeout():
 
 def test_groq_transcription_is_retried_after_a_timeout():
     assert TranscriptionAgent(provider="groq").retry_on_timeout is True
+
+
+def test_local_transcription_applies_its_own_timeout_so_waiting_for_a_turn_is_not_counted(monkeypatch):
+    """The agent puts no limit around a local run; transcribe_audio applies it to the work itself.
+    Here the wait for a turn takes longer than the agent's timeout, and the meeting still succeeds."""
+    seen = []
+
+    async def local(file_path, model_size="base", timeout_seconds=None):
+        await asyncio.sleep(0.2)  # waiting for another meeting's transcription to finish
+        seen.append(timeout_seconds)
+        return _result("after waiting")
+
+    monkeypatch.setattr(transcription_agent, "transcribe_audio", local)
+    agent = TranscriptionAgent(provider="local")
+    agent.timeout_seconds = 0.05
+
+    result = _execute(agent)
+
+    assert result.success
+    assert seen == [0.05]
+
+
+def test_a_local_timeout_raised_inside_the_transcription_is_reported_as_a_timeout(monkeypatch):
+    async def local(file_path, model_size="base", timeout_seconds=None):
+        raise asyncio.TimeoutError
+
+    monkeypatch.setattr(transcription_agent, "transcribe_audio", local)
+
+    result = _execute(TranscriptionAgent(provider="local"))
+
+    assert not result.success
+    assert result.attempts == 1  # never retried, the thread may still be running
+    assert "timed out after 600s" in result.error
+
+
+def test_groq_transcription_keeps_the_agent_timeout_around_the_call():
+    assert TranscriptionAgent(provider="groq")._run_timeout() == TranscriptionAgent.timeout_seconds
+    assert TranscriptionAgent(provider="local")._run_timeout() is None
