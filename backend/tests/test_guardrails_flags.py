@@ -284,6 +284,111 @@ def test_with_the_guardrails_off_there_are_no_flags_and_no_input_checks(client, 
     assert body["flags"] == []
 
 
+def _crashing_grounding(*args, **kwargs):
+    raise RuntimeError("grounding blew up")
+
+
+def test_a_crashed_grounding_check_keeps_the_results_and_says_the_checks_could_not_run(client, monkeypatch, caplog):
+    _set(monkeypatch, guardrail_grounding_flags=True, guardrail_input_checks=True, guardrail_prompt_guard=False)
+    monkeypatch.setattr(routes_meetings, "grounding_flags", _crashing_grounding)
+    job_id = _seed_meeting("job-grounding-crash")
+    _use_agents(monkeypatch, TRANSCRIPT + " Internet. Internet.", [_task("Send the deck", "Olivia", "Friday")])
+
+    asyncio.run(routes_meetings._process_transcription(job_id, Path("m.mp3")))
+
+    body = client.get(f"/meetings/{job_id}").json()
+    assert body["status"] == "completed"
+    assert [a["owner"] for a in body["action_items"]] == ["Olivia"]
+    assert body["summary"]["overview"] == "o"
+    # The input check's flag is kept; only grounding's are missing
+    assert [(f["kind"], f["code"]) for f in body["flags"]] == [("meeting", "repeated_end_phrase")]
+    assert body["error"] == routes_meetings.FLAG_CHECK_FAILED_MESSAGE
+    assert body["error"].startswith("flag checks could not run")
+    assert "grounding check crashed" in caplog.text
+
+
+def test_a_crashed_grounding_check_comes_before_failed_steps_in_the_error(client, monkeypatch):
+    """The results page and the email read the "<step> could not be extracted" entries; the flag
+    message goes first so neither mistakes it for part of a step's reason."""
+    from app.api.routes_email import _unavailable_steps
+
+    _set(monkeypatch, guardrail_grounding_flags=True, guardrail_input_checks=False, guardrail_prompt_guard=False)
+    monkeypatch.setattr(routes_meetings, "grounding_flags", _crashing_grounding)
+    job_id = _seed_meeting("job-grounding-crash-partial")
+    _use_agents(monkeypatch, TRANSCRIPT, [_task("Send the deck", "Sam", "Friday")])
+    monkeypatch.setattr(routes_meetings, "DecisionAgent", _fake_agent(
+        SimpleNamespace(success=False, data=None, error="timed out", attempts=3)))
+
+    asyncio.run(routes_meetings._process_transcription(job_id, Path("m.mp3")))
+
+    body = client.get(f"/meetings/{job_id}").json()
+    assert body["status"] == "completed"
+    assert body["error"] == f"{routes_meetings.FLAG_CHECK_FAILED_MESSAGE}; decisions could not be extracted: timed out"
+    assert _unavailable_steps(body["error"]) == ["decisions"]
+
+
+def _save_failing(monkeypatch, times):
+    """_save_extractions fails its first `times` calls, the way a locked database would."""
+    real_save = routes_meetings._save_extractions
+    calls = []
+
+    def save(*args):
+        calls.append(len(args[2]))  # how many flags this attempt saves
+        if len(calls) <= times:
+            raise RuntimeError("database is locked")
+        real_save(*args)
+
+    monkeypatch.setattr(routes_meetings, "_save_extractions", save)
+    monkeypatch.setattr(routes_meetings, "SAVE_RETRY_SECONDS", 0)
+    return calls
+
+
+def test_a_save_that_fails_once_is_tried_again_with_everything(client, monkeypatch, caplog):
+    _set(monkeypatch, guardrail_grounding_flags=True, guardrail_input_checks=False, guardrail_prompt_guard=False)
+    job_id = _seed_meeting("job-save-once")
+    _use_agents(monkeypatch, TRANSCRIPT, [_task("Send the deck", "Olivia", "Friday")])
+    calls = _save_failing(monkeypatch, times=1)
+
+    asyncio.run(routes_meetings._process_transcription(job_id, Path("m.mp3")))
+
+    body = client.get(f"/meetings/{job_id}").json()
+    assert calls == [1, 1]
+    assert (body["status"], body["error"]) == ("completed", None)
+    assert [a["owner"] for a in body["action_items"]] == ["Olivia"]
+    assert [f["code"] for f in body["flags"]] == ["owner_not_in_transcript"]
+    assert "could not save the results, trying again" in caplog.text
+
+
+def test_when_saving_keeps_failing_the_results_are_saved_without_their_flags(client, monkeypatch):
+    _set(monkeypatch, guardrail_grounding_flags=True, guardrail_input_checks=False, guardrail_prompt_guard=False)
+    job_id = _seed_meeting("job-save-twice")
+    _use_agents(monkeypatch, TRANSCRIPT, [_task("Send the deck", "Olivia", "Friday")])
+    calls = _save_failing(monkeypatch, times=2)
+
+    asyncio.run(routes_meetings._process_transcription(job_id, Path("m.mp3")))
+
+    body = client.get(f"/meetings/{job_id}").json()
+    assert calls == [1, 1, 0]
+    assert body["status"] == "completed"
+    assert [a["owner"] for a in body["action_items"]] == ["Olivia"]
+    assert body["flags"] == []
+    assert body["error"] == routes_meetings.FLAG_SAVE_FAILED_MESSAGE
+
+
+def test_when_the_results_cannot_be_saved_at_all_the_meeting_fails(client, monkeypatch):
+    _set(monkeypatch, guardrail_grounding_flags=True, guardrail_input_checks=False, guardrail_prompt_guard=False)
+    job_id = _seed_meeting("job-save-never")
+    _use_agents(monkeypatch, TRANSCRIPT, [_task("Send the deck", "Olivia", "Friday")])
+    calls = _save_failing(monkeypatch, times=3)
+
+    asyncio.run(routes_meetings._process_transcription(job_id, Path("m.mp3")))
+
+    body = client.get(f"/meetings/{job_id}").json()
+    assert len(calls) == 3
+    assert (body["status"], body["error"]) == ("failed", routes_meetings.UNEXPECTED_ERROR_MESSAGE)
+    assert body["action_items"] == []
+
+
 def test_a_transcript_with_no_speech_fails_before_any_agent_runs(client, monkeypatch):
     _set(monkeypatch, guardrail_input_checks=True)
     job_id = _seed_meeting("job-empty")
