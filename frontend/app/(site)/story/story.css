@@ -200,40 +200,10 @@
   align-content: start;
 }
 
-/* Which parts each static scene needs. The pinned window shows everything, so these apply only to the static layout. */
-@media (max-width: 56.24rem), (max-height: 44.99rem), (prefers-reduced-motion: reduce), (scripting: none), (scripting: initial-only) {
-  .story-win[data-scene="1"] .sw-rail,
-  .story-win[data-scene="1"] .sw-rows,
-  .story-win[data-scene="1"] .sw-email,
-  .story-win[data-scene="2"] .sw-rail,
-  .story-win[data-scene="2"] .sw-email,
-  .story-win[data-scene="3"] .sw-player,
-  .story-win[data-scene="3"] .sw-email,
-  .story-win[data-scene="3"] .sw-card[data-k="2"],
-  .story-win[data-scene="3"] .sw-flag,
-  .story-win[data-scene="4"] .sw-player,
-  .story-win[data-scene="4"] .sw-email,
-  .story-win[data-scene="4"] .sw-card[data-k="0"],
-  .story-win[data-scene="4"] .sw-card[data-k="1"],
-  .story-win[data-scene="5"] .sw-transcript,
-  .story-win[data-scene="5"] .sw-card[data-k="0"],
-  .story-win[data-scene="5"] .sw-card[data-k="1"],
-  .story-win[data-scene="2"] .sw-file,
-  .story-win[data-scene="2"] .sw-row[data-k="1"],
-  .story-win[data-scene="5"] .sw-card-meta,
-  .story-win[data-scene="2"] .sw-row[data-k="2"],
-  .story-win[data-scene="2"] .sw-row[data-k="3"],
-  .story-win[data-scene="3"] .sw-row[data-k="2"],
-  .story-win[data-scene="3"] .sw-row[data-k="3"],
-  .story-win[data-scene="4"] .sw-row[data-k="0"],
-  .story-win[data-scene="4"] .sw-row[data-k="1"],
-  .story-win[data-scene="4"] .sw-row[data-k="3"] {
-    display: none;
-  }
-}
-
-/* The same hiding when the pinned layout has been switched off (data-static). */
-.story[data-static] {
+/* Which parts each static scene needs. The pinned window shows everything, so these apply whenever the
+   story is not pinned: on small or short screens, with reduced motion, without JavaScript, before the
+   scroll driver has started, and if it fails. Only the driver sets data-pinned (story-driver.tsx). */
+.story:not([data-pinned]) {
   .story-win[data-scene="1"] .sw-rail,
   .story-win[data-scene="1"] .sw-rows,
   .story-win[data-scene="1"] .sw-email,
