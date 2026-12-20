@@ -189,7 +189,7 @@ Each guardrail has a setting in backend/app/config.py, listed with its default i
 - **Prompt Guard.** Llama Prompt Guard 2 scores the transcript in chunks that fit its 512 token window and flags the meeting if any chunk looks like an attack. It never blocks. Its threshold was chosen from labelled chunk scores (see evals/prompt_guard_calibration.json). It is off by default because it makes extra calls; set GUARDRAIL_PROMPT_GUARD=true to use it.
 - **Decision task rule.** The decision agent is told that a task one person agreed to do is an action item, not a decision, which raised decision precision in the evaluation. DECISION_TASK_RULE switches it off.
 - **Low fixed temperature.** Every agent call uses temperature 0.2, which made repeat runs much more consistent in the evaluation. LLM_TEMPERATURE sets it, and an empty value leaves the provider's default.
-- **Token budget and output caps.** Each meeting has a shared token budget, each reply has an output cap, and the model's hidden reasoning is kept short, which cut tokens per meeting by about a quarter in the evaluation.
+- **Token budget and output caps.** Each meeting has a shared token budget that grows with long transcripts so a failed call can still be retried, each reply has an output cap, and the model's hidden reasoning is kept short, which cut tokens per meeting by about a quarter in the evaluation.
 
 Flags are stored with the results and returned by the API in a flags field.
 
