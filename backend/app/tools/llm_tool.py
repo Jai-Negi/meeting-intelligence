@@ -1,3 +1,4 @@
+import asyncio
 import json
 import logging
 import time
@@ -9,14 +10,24 @@ import httpx
 from opentelemetry.trace import SpanKind, Status, StatusCode
 
 from app.config import get_settings
-from app.errors import PermanentError, is_permanent_http_status
+from app.errors import (
+    PermanentError,
+    ServiceError,
+    describe_error,
+    http_failure_kind,
+    is_permanent_http_status,
+    retry_after_seconds,
+)
 from app.tracing import get_tracer
 
 logger = logging.getLogger(__name__)
 
 
-class LLMError(Exception):
-    pass
+class LLMError(ServiceError):
+    """An LLM call that failed. The message is the full detail for logs; users see the plain
+    user_message for its kind (see ServiceError). retry_after is the wait the provider asked for."""
+
+    service = "AI service"
 
 
 class LLMPermanentError(LLMError, PermanentError):
@@ -45,7 +56,7 @@ class LLMIncompleteReply(LLMError):
     """
 
     def __init__(self, message: str, reply: LLMReply) -> None:
-        super().__init__(message)
+        super().__init__(message, kind="unreadable")
         self.reply = reply
 
 
@@ -74,8 +85,13 @@ def _token_count(value) -> int | None:
 
 def _http_error(provider: str, exc: httpx.HTTPError) -> LLMError:
     if isinstance(exc, httpx.HTTPStatusError) and is_permanent_http_status(exc.response.status_code):
-        return LLMPermanentError(f"{provider} rejected the request: {exc}")
-    return LLMError(f"{provider} call failed: {exc}")
+        return LLMPermanentError(f"{provider} rejected the request: {describe_error(exc)}", kind="refused")
+    retry_after = status = None
+    if isinstance(exc, httpx.HTTPStatusError):
+        status = exc.response.status_code
+        retry_after = retry_after_seconds(exc.response.headers.get("retry-after"))
+    return LLMError(f"{provider} call failed: {describe_error(exc)}", kind=http_failure_kind(exc, status),
+                    retry_after=retry_after)
 
 
 def estimate_cost_usd(model: str, input_tokens: int | None, output_tokens: int | None) -> float | None:
@@ -89,6 +105,36 @@ def estimate_cost_usd(model: str, input_tokens: int | None, output_tokens: int |
         return None
     input_price, output_price = prices
     return (input_tokens * input_price + output_tokens * output_price) / 1_000_000
+
+
+# When the current agent attempt must end, on the event loop's clock, or None when no
+# limit applies. Set by BaseAgent around each attempt; read when choosing how long each
+# provider in the fallback chain may take.
+_attempt_deadline: ContextVar[float | None] = ContextVar("attempt_deadline", default=None)
+
+
+@contextmanager
+def attempt_deadline(seconds: float | None):
+    """Marks the calls inside the block as having `seconds` in all, shared across the
+    fallback chain. None sets no limit."""
+    if seconds is None:
+        yield
+        return
+    reset = _attempt_deadline.set(asyncio.get_running_loop().time() + seconds)
+    try:
+        yield
+    finally:
+        _attempt_deadline.reset(reset)
+
+
+def _provider_time_limit(providers_left: int) -> float | None:
+    """The time the next provider may take: what is left of the attempt, shared equally among
+    the providers still to try, so a fallback is never left without time. None without a limit."""
+    deadline = _attempt_deadline.get()
+    if deadline is None:
+        return None
+    remaining = deadline - asyncio.get_running_loop().time()
+    return max(remaining, 0.0) / max(providers_left, 1)
 
 
 # The token budget for the meeting being processed. It holds a shared dict, so the
@@ -188,7 +234,8 @@ async def generate_completion(
         try:
             _check_budget()
             reply = await _traced_call(provider, prompt=prompt, system=system, fallback_index=index,
-                                       response_schema=response_schema, schema_name=schema_name)
+                                       response_schema=response_schema, schema_name=schema_name,
+                                       time_limit=_provider_time_limit(len(chain) - index))
             _spend(reply)
             return reply.text
         except LLMError as exc:
@@ -205,9 +252,15 @@ async def generate_completion(
         raise errors[0]
 
     message = "every llm provider failed: " + "; ".join(str(exc) for exc in errors)
+    # Users are told what happened with the main provider; the message lists every provider's
+    # detail, so it is only shown as it is if none of it came from a provider
+    kind = errors[0].kind or ("unavailable" if any(exc.kind for exc in errors) else None)
+    # The last provider's error is kept as the cause, so tracebacks show where it came from
     if all(isinstance(exc, PermanentError) for exc in errors):
-        raise LLMPermanentError(message)
-    raise LLMError(message)
+        raise LLMPermanentError(message, kind=kind) from errors[-1]
+    # The soonest any provider said it would take requests again
+    waits = [exc.retry_after for exc in errors if exc.retry_after is not None]
+    raise LLMError(message, kind=kind, retry_after=min(waits) if waits else None) from errors[-1]
 
 
 def _requested_model(provider: str) -> str:
@@ -221,9 +274,12 @@ def _requested_model(provider: str) -> str:
 
 async def _traced_call(
     provider: str, prompt: str, system: str | None, fallback_index: int,
-    response_schema: dict | None = None, schema_name: str = "reply",
+    response_schema: dict | None = None, schema_name: str = "reply", time_limit: float | None = None,
 ) -> LLMReply:
     """Calls one provider inside a span that records model, tokens, latency and cost.
+
+    time_limit caps the whole call, in seconds (None for no cap beyond the provider's own
+    timeouts). Running over it is an ordinary, retryable LLMError, so the next provider is tried.
 
     Span and attribute names follow the OpenTelemetry GenAI semantic conventions
     (gen_ai.*), which are still marked as in development and may change. Our own
@@ -246,8 +302,13 @@ async def _traced_call(
 
         started = time.perf_counter()
         try:
-            reply = await _call_provider(provider, prompt=prompt, system=system,
-                                         response_schema=response_schema, schema_name=schema_name)
+            try:
+                async with asyncio.timeout(time_limit):
+                    reply = await _call_provider(provider, prompt=prompt, system=system,
+                                                 response_schema=response_schema, schema_name=schema_name)
+            except TimeoutError as exc:
+                limit = f"within {time_limit:.1f}s" if time_limit is not None else "in time"
+                raise LLMError(f"{provider} did not answer {limit}", kind="timeout") from exc
         except LLMError as exc:
             latency_ms = round((time.perf_counter() - started) * 1000, 1)
             span.set_attribute("app.llm.latency_ms", latency_ms)
@@ -355,7 +416,7 @@ async def _call_provider(
             prompt=prompt, system=system, base_url=settings.ollama_base_url, model=settings.ollama_model
         )
 
-    raise LLMPermanentError(f"unknown llm provider: {provider}")
+    raise LLMPermanentError(f"unknown llm provider: {provider}", kind="not_configured")
 
 
 def groq_request_body(messages: list[dict], model: str, response_schema: dict | None, schema_name: str) -> dict:
@@ -381,7 +442,7 @@ async def _call_groq(
     response_schema: dict | None = None, schema_name: str = "reply",
 ) -> LLMReply:
     if not api_key:
-        raise LLMPermanentError("groq_api_key is not set")
+        raise LLMPermanentError("groq_api_key is not set", kind="not_configured")
 
     messages = []
     if system:
@@ -400,15 +461,15 @@ async def _call_groq(
     except httpx.HTTPError as exc:
         raise _http_error("groq", exc) from exc
     except ValueError as exc:
-        raise LLMError(f"groq returned a body that is not JSON: {exc}") from exc
+        raise LLMError(f"groq returned a body that is not JSON: {exc}", kind="unreadable") from exc
 
     try:
         choice = data["choices"][0]
         content = choice["message"]["content"]
     except (KeyError, IndexError, TypeError) as exc:
-        raise LLMError(f"unexpected groq response shape: {exc}") from exc
+        raise LLMError(f"unexpected groq response shape: {exc}", kind="unreadable") from exc
     if content is not None and not isinstance(content, str):
-        raise LLMError("unexpected groq response shape: the message content is not text")
+        raise LLMError("unexpected groq response shape: the message content is not text", kind="unreadable")
     # A null content is an empty reply, which the caller rejects
     text = (content or "").strip()
 
@@ -430,26 +491,43 @@ async def _call_groq(
     )
 
 
+# The same as Groq's request timeout
+ANTHROPIC_TIMEOUT_SECONDS = 60.0
+
+
 async def _call_anthropic(prompt: str, system: str | None, api_key: str, model: str) -> LLMReply:
     if not api_key:
-        raise LLMPermanentError("anthropic_api_key is not set")
+        raise LLMPermanentError("anthropic_api_key is not set", kind="not_configured")
 
     import anthropic
 
-    client = anthropic.AsyncAnthropic(api_key=api_key)
+    settings = get_settings()
+    # Anthropic requires an output limit, so the provider default stands in when ours is off (0)
+    request: dict = {
+        "model": model,
+        "max_tokens": settings.llm_max_output_tokens if settings.llm_max_output_tokens > 0 else _UNCAPPED_OUTPUT_TOKENS,
+        "system": system or "",
+        "messages": [{"role": "user", "content": prompt}],
+    }
+    if settings.llm_temperature.strip():
+        request["temperature"] = float(settings.llm_temperature)
 
     try:
-        response = await client.messages.create(
-            model=model,
-            max_tokens=2000,
-            system=system or "",
-            messages=[{"role": "user", "content": prompt}],
-        )
+        # The SDK's own retries and 600 s timeout are turned off: retries belong to the agent and
+        # the fallback chain, and the attempt's time limit applies as for every provider.
+        # The client is closed after each call so its connections are not left open.
+        async with anthropic.AsyncAnthropic(
+            api_key=api_key, max_retries=0, timeout=ANTHROPIC_TIMEOUT_SECONDS
+        ) as client:
+            response = await client.messages.create(**request)
     except Exception as exc:
         status_code = getattr(exc, "status_code", None)
-        if isinstance(status_code, int) and is_permanent_http_status(status_code):
-            raise LLMPermanentError(f"anthropic rejected the request: {exc}") from exc
-        raise LLMError(f"anthropic call failed: {exc}") from exc
+        if not isinstance(status_code, int):
+            status_code = None
+        if status_code is not None and is_permanent_http_status(status_code):
+            raise LLMPermanentError(f"anthropic rejected the request: {describe_error(exc)}", kind="refused") from exc
+        raise LLMError(f"anthropic call failed: {describe_error(exc)}",
+                       kind=http_failure_kind(exc, status_code)) from exc
 
     text_blocks = [block.text for block in response.content if block.type == "text"]
     usage = getattr(response, "usage", None)
@@ -477,13 +555,13 @@ async def _call_ollama(prompt: str, system: str | None, base_url: str, model: st
     except httpx.HTTPError as exc:
         raise _http_error("ollama", exc) from exc
     except ValueError as exc:
-        raise LLMError(f"ollama returned a body that is not JSON: {exc}") from exc
+        raise LLMError(f"ollama returned a body that is not JSON: {exc}", kind="unreadable") from exc
 
     if not isinstance(data, dict):
-        raise LLMError("unexpected ollama response shape: the body is not an object")
+        raise LLMError("unexpected ollama response shape: the body is not an object", kind="unreadable")
     text = data.get("response")
     if text is not None and not isinstance(text, str):
-        raise LLMError("unexpected ollama response shape: the response is not text")
+        raise LLMError("unexpected ollama response shape: the response is not text", kind="unreadable")
 
     return LLMReply(
         text=(text or "").strip(),
