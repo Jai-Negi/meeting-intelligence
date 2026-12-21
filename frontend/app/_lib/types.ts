@@ -44,6 +44,8 @@ export type MeetingDetail = {
   decisions: Decision[];
   error: string | null;
   flags: Flag[];
+  /** The uploaded file's name and when it was uploaded. Absent from the sample. */
+  filename?: string;
   created_at?: string;
   /** Rows in the answer that could not be read and were left out. */
   unreadable?: number;
