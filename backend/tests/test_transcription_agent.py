@@ -122,3 +122,17 @@ def test_a_local_timeout_raised_inside_the_transcription_is_reported_as_a_timeou
 def test_groq_transcription_keeps_the_agent_timeout_around_the_call():
     assert TranscriptionAgent(provider="groq")._run_timeout() == TranscriptionAgent.timeout_seconds
     assert TranscriptionAgent(provider="local")._run_timeout() is None
+
+
+def test_a_refused_groq_transcription_shows_a_plain_message(monkeypatch):
+    from app.tools.groq_whisper_tool import GroqTranscriptionPermanentError
+
+    async def groq(file_path):
+        raise GroqTranscriptionPermanentError(
+            "Groq transcription failed with status 400: model whisper-large-v3 rejected the file", kind="refused")
+
+    monkeypatch.setattr(transcription_agent, "transcribe_audio_groq", groq)
+
+    result = _execute(TranscriptionAgent(provider="groq"))
+
+    assert result.error == "the transcription service refused the request"
