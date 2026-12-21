@@ -1,5 +1,7 @@
 from types import SimpleNamespace
 
+import pytest
+
 from app.api import routes_meetings
 from app.database.models import ActionItem, Meeting, Summary, Transcript, TranscriptSegment
 from app.database.session import SessionLocal
@@ -125,7 +127,7 @@ def test_retry_unknown_job_returns_404(client):
     assert client.post("/meetings/does-not-exist/retry").status_code == 404
 
 
-def test_retry_is_refused_unless_the_meeting_failed(client, tmp_path):
+def test_retry_is_refused_for_a_complete_meeting_or_one_still_processing(client, tmp_path):
     audio = tmp_path / "standup.mp3"
     audio.write_bytes(b"audio")
     _seed_failed(str(audio), status="completed", job_id="done")
@@ -145,3 +147,78 @@ def test_retry_is_refused_when_the_audio_file_is_gone(client, tmp_path):
     assert response.status_code == 409
     assert "no longer on the server" in response.json()["detail"]
     assert client.get(f"/meetings/{job_id}").json()["status"] == "failed"
+
+
+def _seed_partial(file_path: str, error: str, job_id: str = "partial") -> str:
+    """A completed meeting with part of its results missing, and its leftovers."""
+    db = SessionLocal()
+    try:
+        db.add(Meeting(id=job_id, filename="standup.mp3", file_path=file_path, status="completed", error=error))
+        db.flush()
+        db.add(Transcript(meeting_id=job_id, text="old transcript", language="en"))
+        db.add(ActionItem(meeting_id=job_id, description="Old task"))
+        db.commit()
+    finally:
+        db.close()
+    return job_id
+
+
+@pytest.mark.parametrize("error", [
+    "decisions could not be extracted: the AI service could not be reached",
+    "flag checks could not run: an unexpected error stopped them, so owners, dates and numbers were not "
+    "checked against the transcript",
+])
+def test_a_completed_meeting_with_missing_parts_can_be_processed_again(client, monkeypatch, tmp_path, error):
+    audio = tmp_path / "standup.mp3"
+    audio.write_bytes(b"audio")
+    job_id = _seed_partial(str(audio), error)
+    _use_fake_agents(monkeypatch, _ok(_transcript()), actions=[
+        SimpleNamespace(description="Ship on Friday", owner=None, due_date=None)])
+
+    response = client.post(f"/meetings/{job_id}/retry")
+
+    assert response.status_code == 202
+    body = client.get(f"/meetings/{job_id}").json()
+    assert (body["status"], body["error"]) == ("completed", None)
+    assert body["text"] == "We agreed to ship on Friday."
+    assert [a["description"] for a in body["action_items"]] == ["Ship on Friday"]  # the old ones were cleared
+
+
+# a retry checks the status in the same statement that changes it
+
+def _set_status(job_id: str, status: str) -> None:
+    """Another request changing the meeting, between this request's check and its change."""
+    db = SessionLocal()
+    try:
+        db.get(Meeting, job_id).status = status
+        db.commit()
+    finally:
+        db.close()
+
+
+def test_a_retry_that_loses_a_race_to_another_retry_is_refused_and_starts_nothing(client, monkeypatch, tmp_path):
+    from pathlib import Path
+
+    from app.api import routes_history
+
+    audio = tmp_path / "standup.mp3"
+    audio.write_bytes(b"audio")
+    job_id = _seed_failed(str(audio))
+    started = []
+
+    async def pipeline(*args):
+        started.append(args)
+
+    class _RacingPath(type(Path())):
+        def is_file(self):
+            _set_status(job_id, "processing")  # another retry got there first
+            return super().is_file()
+
+    monkeypatch.setattr(routes_history, "Path", _RacingPath)
+    monkeypatch.setattr(routes_meetings, "_process_transcription", pipeline)
+
+    response = client.post(f"/meetings/{job_id}/retry")
+
+    assert response.status_code == 409
+    assert started == []
+    assert client.get(f"/meetings/{job_id}").json()["status"] == "processing"
