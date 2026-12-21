@@ -14,7 +14,7 @@ export function keepDraft(meetingId: string, value: Kept) {
   kept.set(meetingId, value);
 }
 
-/** Called when a meeting is deleted, so its draft goes with it. */
+/** Called when a meeting is deleted or processed again, so its draft goes with it. */
 export function forgetDraft(meetingId: string) {
   kept.delete(meetingId);
 }
