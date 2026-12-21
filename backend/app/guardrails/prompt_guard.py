@@ -14,6 +14,7 @@ import httpx
 from opentelemetry import trace
 
 from app.config import get_settings
+from app.errors import describe_error
 from app.guardrails.flags import Flag
 
 logger = logging.getLogger(__name__)
@@ -52,12 +53,22 @@ async def score_chunks(texts: list[str], client: httpx.AsyncClient | None = None
     return scores
 
 
-async def prompt_injection_flags(text: str, client: httpx.AsyncClient | None = None) -> list[Flag]:
+async def prompt_injection_flags(
+    text: str, client: httpx.AsyncClient | None = None, *, meeting_id: str | None = None
+) -> list[Flag]:
     settings = get_settings()
     try:
         scores = await score_chunks(chunks(text), client)
     except (httpx.HTTPError, KeyError, IndexError, ValueError) as exc:
-        logger.warning("prompt guard check skipped", extra={"error_type": type(exc).__name__})
+        # Enough to tell which meeting went unchecked and why: an outage, a rate limit, a bad key
+        # or a reply that could not be read
+        status_code = exc.response.status_code if isinstance(exc, httpx.HTTPStatusError) else None
+        logger.warning("prompt guard check skipped", extra={
+            "meeting_id": meeting_id,
+            "error_type": type(exc).__name__,
+            "status_code": status_code,
+            "error": describe_error(exc),
+        })
         return []
     highest = max(scores, default=0.0)
     span = trace.get_current_span()
@@ -66,7 +77,8 @@ async def prompt_injection_flags(text: str, client: httpx.AsyncClient | None = N
         return []
     span.add_event("possible prompt injection", {"score": highest, "threshold": settings.prompt_guard_threshold})
     logger.warning("possible prompt injection in transcript",
-                   extra={"max_score": round(highest, 4), "threshold": settings.prompt_guard_threshold})
+                   extra={"meeting_id": meeting_id, "max_score": round(highest, 4),
+                          "threshold": settings.prompt_guard_threshold})
     return [Flag("meeting", None, "possible_prompt_injection",
                  f"part of the transcript reads like an instruction to the AI (score {highest:.2f}); "
                  "results were still produced, so check them")]
