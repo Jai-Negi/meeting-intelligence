@@ -1,7 +1,21 @@
 import { STEP_LABEL, unknownRemainder, type StepName } from "../../_lib/partial";
+import { Button } from "../ui/button";
+import { useRetry } from "./use-retry";
 
-/** Shown when the meeting finished but some parts could not be written. */
-export function PartialNotice({ failed, raw, unreadable = 0 }: { failed: Map<StepName, string>; raw: string | null; unreadable?: number }) {
+type Retry = { id: string; onRetried: () => void };
+
+/** Shown when the meeting finished but some parts could not be written. With `retry`, it offers to process the recording again. */
+export function PartialNotice({
+  failed,
+  raw,
+  unreadable = 0,
+  retry,
+}: {
+  failed: Map<StepName, string>;
+  raw: string | null;
+  unreadable?: number;
+  retry?: Retry;
+}) {
   const other = unknownRemainder(raw);
   const names = [...failed.keys()].map((k) => STEP_LABEL[k]);
   return (
@@ -31,6 +45,7 @@ export function PartialNotice({ failed, raw, unreadable = 0 }: { failed: Map<Ste
           The server also said: <span className="font-semibold">{other}</span>
         </p>
       )}
+      {raw && retry && <ProcessAgain {...retry} />}
       {raw && (
       <details className="mt-2">
         <summary className="inline-flex min-h-11 cursor-pointer items-center text-[0.9375rem] font-semibold underline underline-offset-4">
@@ -40,5 +55,23 @@ export function PartialNotice({ failed, raw, unreadable = 0 }: { failed: Map<Ste
       </details>
       )}
     </section>
+  );
+}
+
+/** The server recorded a problem, so the whole recording can be processed again. That replaces these results. */
+function ProcessAgain({ id, onRetried }: Retry) {
+  const { busy, problem, retry } = useRetry(id, onRetried);
+  return (
+    <div className="mt-3">
+      <p className="text-[0.9375rem]">Processing the recording again replaces everything shown here.</p>
+      <Button variant="quiet" className="mt-2" aria-disabled={busy} onClick={() => void retry()}>
+        {busy ? "Starting again" : "Process again"}
+      </Button>
+      {problem && (
+        <p role="alert" className="mt-2 rounded-[4px] border border-mark-unsaid-line bg-mark-unsaid p-3 text-[0.9375rem] text-mark-unsaid-ink">
+          {problem}
+        </p>
+      )}
+    </div>
   );
 }
