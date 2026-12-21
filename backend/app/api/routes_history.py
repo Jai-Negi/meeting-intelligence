@@ -1,7 +1,9 @@
 import logging
+from datetime import datetime, timezone
 from pathlib import Path
 
 from fastapi import APIRouter, BackgroundTasks, Depends, HTTPException, Query, Response, status
+from sqlalchemy import and_, or_
 from sqlalchemy.orm import Session
 
 from app.api import routes_meetings
@@ -45,13 +47,25 @@ async def delete_meeting(job_id: str, db: Session = Depends(get_db)) -> Response
     if meeting is None:
         raise HTTPException(status_code=404, detail="job not found")
 
+    still_processing = HTTPException(
+        status_code=409,
+        detail="this meeting is still processing, try again once it has finished",
+    )
     if meeting.status == "processing":
-        raise HTTPException(
-            status_code=409,
-            detail="this meeting is still processing, try again once it has finished",
-        )
+        raise still_processing
 
     file_path = Path(meeting.file_path)
+
+    # Checked again in the same statement that takes the write lock, so a retry that starts
+    # between the check above and the delete cannot have its meeting deleted under it
+    claimed = (
+        db.query(Meeting)
+        .filter(Meeting.id == job_id, Meeting.status != "processing")
+        .update({Meeting.updated_at: datetime.now(timezone.utc)}, synchronize_session=False)
+    )
+    if not claimed:
+        db.rollback()
+        raise still_processing
 
     db.delete(meeting)
     db.commit()
@@ -60,6 +74,20 @@ async def delete_meeting(job_id: str, db: Session = Depends(get_db)) -> Response
     logger.info("meeting deleted", extra={"job_id": job_id})
 
     return Response(status_code=status.HTTP_204_NO_CONTENT)
+
+
+def _can_retry(meeting: Meeting) -> bool:
+    """A failed meeting, or a completed one with a recorded problem. A completed meeting only
+    carries an error when part of it is missing."""
+    return meeting.status == "failed" or (meeting.status == "completed" and bool(meeting.error))
+
+
+def _retryable_status():
+    """_can_retry as a SQL condition."""
+    return or_(
+        Meeting.status == "failed",
+        and_(Meeting.status == "completed", Meeting.error.is_not(None), Meeting.error != ""),
+    )
 
 
 @router.post(
@@ -73,17 +101,23 @@ async def retry_meeting(
     db: Session = Depends(get_db),
 ) -> MeetingSummaryResponse:
     """
-    Runs the whole pipeline again for a failed meeting, using the audio file
-    that was saved at upload time. Anything left over from the earlier
-    attempt is cleared first so results are never duplicated.
+    Runs the whole pipeline again for a failed meeting, or for a completed one
+    that recorded a problem (a step that could not be extracted, or flag checks
+    that could not run), using the audio file saved at upload time. Anything
+    left over from the earlier attempt is cleared first so results are never
+    duplicated.
     """
     meeting = db.query(Meeting).filter_by(id=job_id).first()
 
     if meeting is None:
         raise HTTPException(status_code=404, detail="job not found")
 
-    if meeting.status != "failed":
-        raise HTTPException(status_code=409, detail="only failed meetings can be retried")
+    not_retryable = HTTPException(
+        status_code=409,
+        detail="only failed meetings, or finished ones with missing parts, can be retried",
+    )
+    if not _can_retry(meeting):
+        raise not_retryable
 
     file_path = Path(meeting.file_path)
     if not file_path.is_file():
@@ -91,6 +125,18 @@ async def retry_meeting(
             status_code=409,
             detail="the original audio file is no longer on the server, upload it again",
         )
+
+    # The status is checked again in the statement that changes it, so two retries at once
+    # (or a retry racing a delete) cannot both start the pipeline
+    claimed = (
+        db.query(Meeting)
+        .filter(Meeting.id == job_id, _retryable_status())
+        .update({Meeting.status: "processing", Meeting.error: None}, synchronize_session=False)
+    )
+    if not claimed:
+        db.rollback()
+        raise not_retryable
+    db.refresh(meeting)
 
     leftovers = [
         meeting.transcript,
@@ -104,8 +150,6 @@ async def retry_meeting(
         if row is not None:
             db.delete(row)
 
-    meeting.status = "processing"
-    meeting.error = None
     db.commit()
     db.refresh(meeting)
 
