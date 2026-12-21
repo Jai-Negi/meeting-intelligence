@@ -81,6 +81,8 @@ export function LiveView({ id }: { id: string }) {
   );
   const serverMessage = m.serverError ? `The server reported a problem: ${sentence(m.serverError.message)}` : null;
   const retried = () => {
+    // A draft written from the earlier results no longer matches the new ones
+    forgetDraft(id);
     setRestartedAt(new Date().toISOString());
     m.mutate((d) => ({ ...d, status: "processing", error: null, text: null, segments: [] }));
     m.reload();
@@ -109,7 +111,7 @@ export function LiveView({ id }: { id: string }) {
         />
       )}
       {detail.status === "failed" && <FailedView id={id} detail={detail} onDelete={() => setDeleting(true)} onRetried={retried} />}
-      {detail.status === "completed" && <Desk id={id} detail={detail} reveal={reveal} header={header} />}
+      {detail.status === "completed" && <Desk id={id} detail={detail} reveal={reveal} header={header} onRetried={retried} />}
       {m.failures >= 2 && detail.status !== "processing" && (
         <p role="status" className="mt-4 text-[0.9375rem] text-ink-soft">
           {serverMessage ? `${serverMessage} We keep trying.` : "Reconnecting."}
