@@ -69,10 +69,6 @@ export function listMeetingPage(signal?: AbortSignal, limit = 200) {
   return request<MeetingList>(`/meetings?limit=${limit}`, { signal }, "Could not load your meetings.", parseMeetingList);
 }
 
-export async function listMeetings(signal?: AbortSignal, limit = 200) {
-  return (await listMeetingPage(signal, limit)).items;
-}
-
 export function getMeeting(id: string, signal?: AbortSignal) {
   return request<MeetingDetail>(
     `/meetings/${encodeURIComponent(id)}`,
