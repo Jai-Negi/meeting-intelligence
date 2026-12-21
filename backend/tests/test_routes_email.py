@@ -209,3 +209,28 @@ def test_the_failed_steps_the_pipeline_records_are_the_ones_the_email_is_told_ab
 
     assert client.post(f"/meetings/{job_id}/email").status_code == 200
     assert calls[0]["unavailable"] == unavailable
+
+
+def test_a_provider_failure_gives_a_502_with_a_plain_reason_and_no_provider_detail(client, monkeypatch):
+    import httpx
+
+    from app.config import get_settings
+    from app.tools import llm_tool
+
+    settings = get_settings()
+    for key, value in {"llm_provider": "groq", "groq_api_key": "k", "llm_fallback_providers": ""}.items():
+        monkeypatch.setattr(settings, key, value)
+    real_client = httpx.AsyncClient
+
+    def handler(request):
+        return httpx.Response(500, content='{"error": {"message": "model gpt-oss-20b crashed on node 7"}}')
+
+    monkeypatch.setattr(llm_tool.httpx, "AsyncClient",
+                        lambda **kwargs: real_client(transport=httpx.MockTransport(handler), **kwargs))
+    monkeypatch.setattr(email_agent.EmailAgent, "retry_backoff_seconds", 0)
+    job_id = _seed_meeting()
+
+    response = client.post(f"/meetings/{job_id}/email")
+
+    assert response.status_code == 502
+    assert response.json()["detail"] == "could not draft the email: the AI service could not be reached"
