@@ -20,7 +20,7 @@ import { Timeline } from "./timeline";
 import { Transcript } from "./transcript";
 import { useSource } from "./use-source";
 
-type Props = { id: string; detail: MeetingDetail; sample?: boolean; reveal: boolean; header: ReactNode };
+type Props = { id: string; detail: MeetingDetail; sample?: boolean; reveal: boolean; header: ReactNode; onRetried?: () => void };
 
 /** Focus something once the view has switched and it is on screen. */
 function focusSoon(selector: string) {
@@ -30,7 +30,7 @@ function focusSoon(selector: string) {
 const sampleDraft = async (): Promise<EmailDraft> => SAMPLE_EMAIL;
 
 /** The desk: results on the left, the transcript on the right. One column on a phone. */
-export function Desk({ id, detail, sample, reveal, header }: Props) {
+export function Desk({ id, detail, sample, reveal, header, onRetried }: Props) {
   const segments = useMemo(() => orderedSegments(detail.segments, detail.text), [detail.segments, detail.text]);
   const source = useSource(segments);
   const [view, setView] = useState<"results" | "transcript">("results");
@@ -65,7 +65,12 @@ export function Desk({ id, detail, sample, reveal, header }: Props) {
       <div className="a-results">
         {header}
         {(detail.error || (detail.unreadable ?? 0) > 0) && (
-          <PartialNotice failed={failed} raw={detail.error} unreadable={detail.unreadable} />
+          <PartialNotice
+            failed={failed}
+            raw={detail.error}
+            unreadable={detail.unreadable}
+            retry={!sample && onRetried ? { id, onRetried } : undefined}
+          />
         )}
         <ChecksPanel
           groups={groups}
