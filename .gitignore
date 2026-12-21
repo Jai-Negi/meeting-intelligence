@@ -13,6 +13,11 @@ env/
 # DB
 *.db
 *.sqlite3
+# SQLite's write-ahead log files (WAL mode)
+*.db-wal
+*.db-shm
+*.sqlite3-wal
+*.sqlite3-shm
 
 # Logs
 *.log
