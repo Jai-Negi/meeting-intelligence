@@ -1,3 +1,5 @@
+from datetime import datetime
+
 from pydantic import BaseModel
 
 
@@ -45,6 +47,9 @@ class MeetingUploadResponse(BaseModel):
 class TranscriptResponse(BaseModel):
     job_id: str
     status: str
+    # Sent with the results so a meeting page does not need the history list to name itself
+    filename: str
+    created_at: datetime
     text: str | None = None
     language: str | None = None
     segments: list[TranscriptSegmentResponse] = []
