@@ -195,7 +195,7 @@ async def _run_pipeline(meeting_id: str, file_path: Path) -> None:
                 return
             flags += input_flags(result.data.text)
         if settings.guardrail_prompt_guard:
-            flags += await prompt_injection_flags(result.data.text)
+            flags += await prompt_injection_flags(result.data.text, meeting_id=meeting_id)
 
         # Transcription succeeded, now run all four analysis agents
         # concurrently since none of them depend on each other. A
@@ -479,6 +479,8 @@ async def get_transcript(job_id: str, db: Session = Depends(get_db)) -> Transcri
         return TranscriptResponse(
             job_id=job_id,
             status=meeting.status,
+            filename=meeting.filename,
+            created_at=meeting.created_at,
             summary=summary,
             action_items=action_items,
             timeline=timeline,
@@ -490,6 +492,8 @@ async def get_transcript(job_id: str, db: Session = Depends(get_db)) -> Transcri
     return TranscriptResponse(
         job_id=job_id,
         status=meeting.status,
+        filename=meeting.filename,
+        created_at=meeting.created_at,
         text=meeting.transcript.text,
         language=meeting.transcript.language,
         segments=[
