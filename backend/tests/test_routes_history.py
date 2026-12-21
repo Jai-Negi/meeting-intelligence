@@ -72,3 +72,36 @@ def test_uploaded_meeting_shows_up_in_list(client, no_background):
     assert len(body) == 1
     assert body[0]["job_id"] == upload.json()["job_id"]
     assert body[0]["status"] == "processing"
+
+
+def test_a_delete_that_races_a_retry_is_refused_and_keeps_the_meeting(client, monkeypatch):
+    """A retry that starts between the delete's status check and the delete itself wins:
+    the meeting is processing again, so it must not be deleted under the running job."""
+    from pathlib import Path
+
+    from app.api import routes_history
+    from app.database.models import Meeting
+    from app.database.session import SessionLocal
+
+    db = SessionLocal()
+    try:
+        db.add(Meeting(id="racing", filename="m.mp3", file_path="/nowhere/m.mp3", status="failed"))
+        db.commit()
+    finally:
+        db.close()
+
+    def path_while_a_retry_starts(value):
+        db = SessionLocal()
+        try:
+            db.get(Meeting, "racing").status = "processing"
+            db.commit()
+        finally:
+            db.close()
+        return Path(value)
+
+    monkeypatch.setattr(routes_history, "Path", path_while_a_retry_starts)
+
+    response = client.delete("/meetings/racing")
+
+    assert response.status_code == 409
+    assert client.get("/meetings/racing").json()["status"] == "processing"
