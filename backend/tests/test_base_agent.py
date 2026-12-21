@@ -250,3 +250,91 @@ def test_an_agent_can_apply_its_timeout_inside_run():
     assert (finished.success, finished.data) == (True, "done")
     assert (timed_out.success, timed_out.attempts) == (False, 1)
     assert "timed out after 0.01s" in timed_out.error
+
+
+# waiting as a provider asked (Retry-After)
+
+class _RateLimited(Exception):
+    def __init__(self, retry_after):
+        super().__init__("rate limited")
+        self.retry_after = retry_after
+
+
+@pytest.mark.parametrize("retry_after, expected", [(None, 2.0), (0.5, 2.0), (9.0, 9.0), (500.0, 30.0)])
+def test_a_retry_waits_for_the_longer_of_the_backoff_and_retry_after(monkeypatch, retry_after, expected):
+    monkeypatch.setattr(base_agent.random, "uniform", lambda low, high: 1.0)
+    agent = _ScriptedAgent([])
+    agent.retry_backoff_seconds = 2.0
+    error = _RateLimited(retry_after) if retry_after is not None else RuntimeError("down")
+
+    assert agent._retry_delay(1, error) == expected
+
+
+def test_an_agent_waits_as_the_provider_asked_before_its_next_attempt(monkeypatch):
+    waits = []
+
+    async def fake_sleep(seconds):
+        waits.append(seconds)
+
+    class _Agent(BaseAgent):
+        name = "retry_after_test"
+        max_retries = 2
+        retry_backoff_seconds = 0.01
+        calls = 0
+
+        async def run(self, **kwargs):
+            _Agent.calls += 1
+            if _Agent.calls == 1:
+                raise _RateLimited(4.0)
+            return "done"
+
+    monkeypatch.setattr(base_agent.asyncio, "sleep", fake_sleep)
+    result = asyncio.run(_Agent().execute())
+
+    assert (result.success, result.attempts) == (True, 2)
+    assert waits == [4.0]
+
+
+# a failure is never stored blank, and its traceback is logged
+
+def test_an_error_with_no_message_is_stored_as_its_type(caplog):
+    class _Agent(BaseAgent):
+        name = "blank_error"
+        max_retries = 1
+
+        async def run(self, **kwargs):
+            raise ConnectionError()
+
+    result = asyncio.run(_Agent().execute())
+
+    assert result.error == "ConnectionError"
+    failed = [r for r in caplog.records if r.getMessage() == "agent execution failed"]
+    assert failed and failed[0].exc_info is not None
+    assert failed[0].error_type == "ConnectionError"
+
+
+def test_an_error_with_a_message_is_stored_as_it_was():
+    class _Agent(BaseAgent):
+        name = "worded_error"
+        max_retries = 1
+
+        async def run(self, **kwargs):
+            raise RuntimeError("could not parse LLM response as JSON")
+
+    assert asyncio.run(_Agent().execute()).error == "could not parse LLM response as JSON"
+
+
+def test_running_out_of_retries_logs_the_last_errors_detail(caplog):
+    class _AlwaysDown(BaseAgent):
+        name = "always_down"
+        max_retries = 2
+        retry_backoff_seconds = 0
+
+        async def run(self, **kwargs):
+            raise ConnectionError("upstream reset at 10.0.0.7")
+
+    caplog.set_level("ERROR")
+    asyncio.run(_AlwaysDown().execute())
+
+    record = next(r for r in caplog.records if r.getMessage() == "agent execution exhausted retries")
+    assert (record.error, record.error_type) == ("ConnectionError: upstream reset at 10.0.0.7", "ConnectionError")
