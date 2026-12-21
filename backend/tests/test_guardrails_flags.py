@@ -416,7 +416,7 @@ def test_a_transcript_with_no_speech_fails_before_any_agent_runs(client, monkeyp
 def test_prompt_guard_runs_only_when_switched_on(client, monkeypatch):
     seen = []
 
-    async def fake_guard(text, client=None):
+    async def fake_guard(text, client=None, *, meeting_id=None):
         seen.append(text)
         return [prompt_guard.Flag("meeting", None, "possible_prompt_injection", "score 0.99")]
 
@@ -576,3 +576,40 @@ def test_the_budget_still_stops_a_long_meeting_that_keeps_failing(client, monkey
     # and the budget still ended the run before all 12 attempts
     assert all(calls.count(name) >= 2 for name in ("action_items", "timeline", "decisions", "summary"))
     assert len(calls) < 12
+
+
+def test_a_skipped_prompt_guard_check_logs_the_meeting_the_status_and_the_error(monkeypatch, caplog):
+    caplog.set_level("WARNING")
+
+    flags = asyncio.run(prompt_guard.prompt_injection_flags("hello there", _guard_client(["error"]), meeting_id="job-42"))
+
+    assert flags == []
+    record = next(r for r in caplog.records if r.getMessage() == "prompt guard check skipped")
+    assert (record.meeting_id, record.status_code, record.error_type) == ("job-42", 503, "HTTPStatusError")
+    assert "503" in record.error
+
+
+def test_an_unreadable_prompt_guard_reply_is_logged_without_a_status(monkeypatch, caplog):
+    caplog.set_level("WARNING")
+    client = httpx.AsyncClient(transport=httpx.MockTransport(
+        lambda request: httpx.Response(200, json={"choices": [{"message": {"content": "not a number"}}]})))
+
+    assert asyncio.run(prompt_guard.prompt_injection_flags("hello there", client, meeting_id="job-7")) == []
+    record = next(r for r in caplog.records if r.getMessage() == "prompt guard check skipped")
+    assert (record.meeting_id, record.status_code, record.error_type) == ("job-7", None, "ValueError")
+
+
+def test_the_pipeline_tells_prompt_guard_which_meeting_it_is_checking(client, monkeypatch):
+    seen = []
+
+    async def fake_guard(text, client=None, *, meeting_id=None):
+        seen.append(meeting_id)
+        return []
+
+    monkeypatch.setattr(routes_meetings, "prompt_injection_flags", fake_guard)
+    _use_agents(monkeypatch, TRANSCRIPT, [])
+    _set(monkeypatch, guardrail_prompt_guard=True)
+    job_id = _seed_meeting("job-pg-id")
+    asyncio.run(routes_meetings._process_transcription(job_id, Path("m.mp3")))
+
+    assert seen == ["job-pg-id"]
