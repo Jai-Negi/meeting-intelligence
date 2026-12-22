@@ -7,7 +7,7 @@ import httpx
 import pytest
 
 from app.config import get_settings
-from app.errors import PermanentError, is_permanent_http_status
+from app.errors import PermanentError, is_permanent_http_status, retry_after_seconds
 from app.tools import llm_tool
 from app.tools.llm_tool import LLMError, LLMPermanentError, LLMReply, generate_completion
 
@@ -228,8 +228,14 @@ def test_anthropic_uses_the_model_from_settings(monkeypatch):
             return SimpleNamespace(content=[SimpleNamespace(type="text", text="hi")])
 
     class _FakeClient:
-        def __init__(self, api_key):
+        def __init__(self, **kwargs):
             self.messages = _FakeMessages()
+
+        async def __aenter__(self):
+            return self
+
+        async def __aexit__(self, *exc):
+            return False
 
     monkeypatch.setitem(sys.modules, "anthropic", SimpleNamespace(AsyncAnthropic=_FakeClient))
 
@@ -403,11 +409,17 @@ def test_anthropic_usage_is_read_from_the_response(monkeypatch):
     )
 
     class _FakeClient:
-        def __init__(self, api_key):
+        def __init__(self, **kwargs):
             async def create(**kwargs):
                 return response
 
             self.messages = SimpleNamespace(create=create)
+
+        async def __aenter__(self):
+            return self
+
+        async def __aexit__(self, *exc):
+            return False
 
     monkeypatch.setitem(sys.modules, "anthropic", SimpleNamespace(AsyncAnthropic=_FakeClient))
 
@@ -647,3 +659,313 @@ def test_a_cut_off_structured_reply_is_rejected_too(monkeypatch):
 
     with pytest.raises(LLMError, match="cut off"):
         asyncio.run(generate_completion("prompt", response_schema={"type": "object"}, schema_name="action_items"))
+
+
+# each attempt's time is shared across the fallback chain
+
+def _slow_providers(monkeypatch, delays: dict, limits: list):
+    """Providers that answer after a delay (None hangs). Records the time limit each one was given."""
+    async def traced(provider, prompt, system, fallback_index, response_schema=None, schema_name="reply",
+                     time_limit=None):
+        limits.append((provider, None if time_limit is None else round(time_limit, 2)))
+        return await real_traced(provider, prompt=prompt, system=system, fallback_index=fallback_index,
+                                 response_schema=response_schema, schema_name=schema_name, time_limit=time_limit)
+
+    def make(name):
+        async def call(prompt, system, **kwargs):
+            delay = delays[name]
+            await asyncio.sleep(3600 if delay is None else delay)
+            return LLMReply(text=f"from {name}", model=f"{name}-model")
+        return call
+
+    real_traced = llm_tool._traced_call
+    monkeypatch.setattr(llm_tool, "_traced_call", traced)
+    for name in ("groq", "anthropic", "ollama"):
+        monkeypatch.setattr(llm_tool, f"_call_{name}", make(name))
+
+
+def test_each_provider_gets_an_equal_share_of_the_time_left(monkeypatch):
+    _use_chain(monkeypatch, "groq", "anthropic,ollama")
+    limits = []
+    _slow_providers(monkeypatch, {"groq": None, "anthropic": None, "ollama": 0}, limits)
+
+    async def call():
+        with llm_tool.attempt_deadline(0.9):
+            return await generate_completion("prompt")
+
+    assert asyncio.run(call()) == "from ollama"
+    # 0.9 s for three providers: 0.3 each while the first two hang, then what is left for the last
+    assert [p for p, _ in limits] == ["groq", "anthropic", "ollama"]
+    assert [limit for _, limit in limits][:2] == pytest.approx([0.3, 0.3], abs=0.05)
+    assert limits[2][1] == pytest.approx(0.3, abs=0.06)
+
+
+def test_a_provider_that_runs_out_of_time_is_a_retryable_error(monkeypatch):
+    limits = []
+    _slow_providers(monkeypatch, {"groq": None, "anthropic": 0, "ollama": 0}, limits)
+
+    async def call():
+        with llm_tool.attempt_deadline(0.1):
+            return await generate_completion("prompt")
+
+    with pytest.raises(LLMError, match="did not answer within") as caught:
+        asyncio.run(call())
+    assert not isinstance(caught.value, PermanentError)
+
+
+def test_without_an_attempt_deadline_providers_keep_their_own_timeouts(monkeypatch):
+    limits = []
+    _slow_providers(monkeypatch, {"groq": 0, "anthropic": 0, "ollama": 0}, limits)
+
+    assert _complete() == "from groq"
+    assert limits == [("groq", None)]
+
+
+def test_an_agent_whose_main_provider_hangs_still_gets_its_fallback_answer(monkeypatch):
+    """The agent's own timeout used to run out while the main provider hung, so the fallback was
+    never tried. Now the main provider gets half the attempt and the fallback the rest."""
+    from app.agents.base_agent import BaseAgent
+
+    _use_chain(monkeypatch, "groq", "ollama")
+    limits = []
+    _slow_providers(monkeypatch, {"groq": None, "anthropic": 0, "ollama": 0.05}, limits)
+
+    class _Agent(BaseAgent):
+        name = "hang_test"
+        timeout_seconds = 0.4
+        max_retries = 1
+
+        async def run(self, **kwargs):
+            return await generate_completion("prompt")
+
+    result = asyncio.run(_Agent().execute())
+
+    assert (result.success, result.data) == (True, "from ollama")
+    assert [p for p, _ in limits] == ["groq", "ollama"]
+    assert limits[0][1] == pytest.approx(0.2, abs=0.05)
+
+
+# Retry-After on rate limits
+
+@pytest.mark.parametrize("header, expected", [
+    ("7", 7.0), (" 1.5 ", 1.5), ("-3", 0.0), ("", None), (None, None), ("soon", None),
+    ("Wed, 21 Oct 2015 07:28:00 GMT", 0.0),  # a date in the past means now
+])
+def test_retry_after_is_read_as_seconds_or_a_date(header, expected):
+    assert retry_after_seconds(header) == expected
+
+
+def test_retry_after_as_a_future_date_is_the_seconds_until_then():
+    from datetime import datetime, timedelta, timezone
+    from email.utils import format_datetime
+
+    when = format_datetime(datetime.now(timezone.utc) + timedelta(seconds=120), usegmt=True)
+
+    assert retry_after_seconds(when) == pytest.approx(120, abs=2)
+
+
+def test_a_rate_limited_groq_call_carries_the_wait_it_asked_for(monkeypatch):
+    real_client = httpx.AsyncClient
+
+    def handler(request):
+        return httpx.Response(429, headers={"retry-after": "12"}, content=b'{"error": "slow down"}')
+
+    monkeypatch.setattr(llm_tool.httpx, "AsyncClient",
+                        lambda **kwargs: real_client(transport=httpx.MockTransport(handler), **kwargs))
+
+    with pytest.raises(LLMError) as caught:
+        _complete()
+    assert caught.value.retry_after == 12.0
+    assert not isinstance(caught.value, PermanentError)
+
+
+def test_when_every_provider_is_rate_limited_the_soonest_wait_is_kept(monkeypatch):
+    _use_chain(monkeypatch, "groq", "anthropic,ollama")
+    _fake_providers(
+        monkeypatch,
+        groq=LLMError("groq busy", retry_after=20),
+        anthropic=LLMError("anthropic down"),
+        ollama=LLMError("ollama busy", retry_after=5),
+    )
+
+    with pytest.raises(LLMError) as caught:
+        _complete()
+    assert caught.value.retry_after == 5
+
+
+# the Anthropic client
+
+def _fake_anthropic(monkeypatch, outcome=None):
+    """A fake SDK that records how the client was built, what was sent and whether it was closed."""
+    seen = {"clients": [], "requests": [], "closed": 0}
+
+    class _Client:
+        def __init__(self, **kwargs):
+            seen["clients"].append(kwargs)
+
+            async def create(**request):
+                seen["requests"].append(request)
+                if isinstance(outcome, Exception):
+                    raise outcome
+                return SimpleNamespace(content=[SimpleNamespace(type="text", text="hi")])
+
+            self.messages = SimpleNamespace(create=create)
+
+        async def __aenter__(self):
+            return self
+
+        async def __aexit__(self, *exc):
+            seen["closed"] += 1
+            return False
+
+    monkeypatch.setitem(sys.modules, "anthropic", SimpleNamespace(AsyncAnthropic=_Client))
+    return seen
+
+
+def _anthropic_call():
+    return asyncio.run(llm_tool._call_anthropic("p", "sys", api_key="k", model="claude-model"))
+
+
+def test_the_anthropic_client_has_no_hidden_retries_a_timeout_and_is_closed(monkeypatch):
+    seen = _fake_anthropic(monkeypatch)
+
+    assert _anthropic_call().text == "hi"
+    assert seen["clients"] == [{"api_key": "k", "max_retries": 0, "timeout": llm_tool.ANTHROPIC_TIMEOUT_SECONDS}]
+    assert seen["closed"] == 1
+
+
+def test_the_anthropic_client_is_closed_when_the_call_fails(monkeypatch):
+    seen = _fake_anthropic(monkeypatch, outcome=RuntimeError("overloaded"))
+
+    with pytest.raises(LLMError, match="anthropic call failed"):
+        _anthropic_call()
+    assert seen["closed"] == 1
+
+
+@pytest.mark.parametrize("cap, expected", [(1500, 1500), (0, llm_tool._UNCAPPED_OUTPUT_TOKENS)])
+def test_anthropic_uses_the_shared_output_limit(monkeypatch, cap, expected):
+    monkeypatch.setattr(get_settings(), "llm_max_output_tokens", cap)
+    seen = _fake_anthropic(monkeypatch)
+
+    _anthropic_call()
+
+    assert seen["requests"][0]["max_tokens"] == expected
+
+
+@pytest.mark.parametrize("setting, expected", [("0.2", 0.2), ("0", 0.0), ("", None), ("  ", None)])
+def test_anthropic_uses_the_temperature_setting(monkeypatch, setting, expected):
+    monkeypatch.setattr(get_settings(), "llm_temperature", setting)
+    seen = _fake_anthropic(monkeypatch)
+
+    _anthropic_call()
+
+    assert seen["requests"][0].get("temperature") == expected
+
+
+# error causes are never lost
+
+def test_a_timeout_with_an_empty_message_still_names_what_went_wrong(monkeypatch):
+    real_client = httpx.AsyncClient
+
+    def handler(request):
+        raise httpx.ReadTimeout("")
+
+    monkeypatch.setattr(llm_tool.httpx, "AsyncClient",
+                        lambda **kwargs: real_client(transport=httpx.MockTransport(handler), **kwargs))
+
+    with pytest.raises(LLMError) as caught:
+        _complete()
+    assert str(caught.value) == "groq call failed: ReadTimeout"
+
+
+@pytest.mark.parametrize("last", [LLMError("ollama down"), LLMPermanentError("ollama refused")])
+def test_when_every_provider_fails_the_last_error_is_kept_as_the_cause(monkeypatch, last):
+    _use_chain(monkeypatch, "groq", "ollama")
+    _fake_providers(monkeypatch, groq=LLMPermanentError("groq refused"), anthropic="unused", ollama=last)
+
+    with pytest.raises(LLMError) as caught:
+        _complete()
+    assert caught.value.__cause__ is last
+
+
+# what users are told when a provider fails
+
+def _groq_answers(monkeypatch, response=None, error=None):
+    real_client = httpx.AsyncClient
+
+    def handler(request):
+        if error is not None:
+            raise error
+        return response
+
+    monkeypatch.setattr(llm_tool.httpx, "AsyncClient",
+                        lambda **kwargs: real_client(transport=httpx.MockTransport(handler), **kwargs))
+
+
+INTERNAL = '{"error": {"message": "model gpt-oss-20b overloaded on node 7", "type": "internal"}}'
+
+
+@pytest.mark.parametrize("response, error, kind", [
+    (httpx.Response(429, content=INTERNAL), None, "busy"),
+    (httpx.Response(503, content=INTERNAL), None, "unavailable"),
+    (httpx.Response(401, content=INTERNAL), None, "refused"),
+    (None, httpx.ReadTimeout(""), "timeout"),
+    (None, httpx.ConnectError("no route to host"), "unavailable"),
+    (httpx.Response(200, content="<html>gateway</html>"), None, "unreadable"),
+    (httpx.Response(200, content=json.dumps({"choices": []})), None, "unreadable"),
+    (httpx.Response(200, content=_groq_body("partial", finish_reason="length")), None, "unreadable"),
+])
+def test_each_provider_failure_has_a_kind(monkeypatch, response, error, kind):
+    _groq_answers(monkeypatch, response, error)
+
+    with pytest.raises(LLMError) as caught:
+        _complete()
+    assert caught.value.kind == kind
+
+
+def test_a_missing_key_is_reported_as_not_set_up(monkeypatch):
+    monkeypatch.setattr(get_settings(), "groq_api_key", "")
+
+    with pytest.raises(LLMPermanentError) as caught:
+        _complete()
+    assert caught.value.user_message == "the AI service is not set up on the server"
+
+
+def test_when_every_provider_fails_users_hear_about_the_main_one(monkeypatch):
+    _use_chain(monkeypatch, "groq", "ollama")
+    _fake_providers(monkeypatch, groq=LLMError("groq busy", kind="busy"), anthropic="unused",
+                    ollama=LLMError("ollama down", kind="unavailable"))
+
+    with pytest.raises(LLMError) as caught:
+        _complete()
+    assert caught.value.user_message == "the AI service is busy, try again shortly"
+
+
+def test_an_agent_stores_a_plain_message_and_logs_the_providers_detail(monkeypatch, caplog):
+    from app.agents.decision_agent import DecisionAgent
+
+    _groq_answers(monkeypatch, httpx.Response(503, content=INTERNAL))
+    agent = DecisionAgent()
+    agent.retry_backoff_seconds = 0
+    agent.max_retries = 1
+
+    result = asyncio.run(agent.execute(transcript_text="We agreed to ship on Friday."))
+
+    assert result.error == "the AI service could not be reached"
+    # The full detail stays in the logs
+    logged = [getattr(r, "error", "") for r in caplog.records if r.getMessage() == "agent execution failed"]
+    assert logged and "503 Service Unavailable" in logged[0]
+
+
+def test_a_timeout_from_inside_a_provider_with_no_deadline_is_still_a_timeout(monkeypatch):
+    _use_chain(monkeypatch, "groq", "")
+
+    async def times_out(*args, **kwargs):
+        raise TimeoutError()
+
+    monkeypatch.setattr(llm_tool, "_call_provider", times_out)
+
+    with pytest.raises(LLMError) as caught:
+        _complete()
+    assert caught.value.kind == "timeout"
+    assert "did not answer in time" in str(caught.value)

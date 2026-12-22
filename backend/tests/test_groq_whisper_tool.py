@@ -170,3 +170,52 @@ def test_rate_limits_and_outages_stay_retryable(audio_file, groq, status):
     with pytest.raises(GroqTranscriptionError) as exc:
         asyncio.run(transcribe_audio_groq(audio_file))
     assert not isinstance(exc.value, PermanentError)
+
+
+# network and body failures are transcription errors, not raw httpx ones
+
+def _network_fails(monkeypatch, error):
+    real_client = httpx.AsyncClient
+
+    def handler(request):
+        raise error
+
+    monkeypatch.setattr(groq_whisper_tool.httpx, "AsyncClient",
+                        lambda **kwargs: real_client(transport=httpx.MockTransport(handler), **kwargs))
+
+
+@pytest.mark.parametrize("error, named", [
+    (httpx.ConnectError("connection refused"), "ConnectError: connection refused"),
+    (httpx.ReadTimeout(""), "ReadTimeout"),
+])
+def test_a_network_failure_is_a_retryable_transcription_error_that_names_its_cause(audio_file, monkeypatch, error, named):
+    _network_fails(monkeypatch, error)
+
+    with pytest.raises(GroqTranscriptionError) as caught:
+        _run(audio_file)
+    assert not isinstance(caught.value, PermanentError)
+    assert str(caught.value) == f"Groq transcription request failed: {named}"
+    assert caught.value.__cause__ is error
+
+
+@pytest.mark.parametrize("body", ["not json", json.dumps({"segments": [{"start": 0}]}), json.dumps(["a list"])])
+def test_a_reply_that_cannot_be_read_is_a_retryable_transcription_error(audio_file, groq, body):
+    groq.body = body
+
+    with pytest.raises(GroqTranscriptionError, match="could not be read") as caught:
+        _run(audio_file)
+    assert not isinstance(caught.value, PermanentError)
+
+
+def test_a_rate_limited_transcription_carries_the_wait_groq_asked_for(audio_file, monkeypatch):
+    real_client = httpx.AsyncClient
+
+    def handler(request):
+        return httpx.Response(429, headers={"retry-after": "8"}, json={"error": {"message": "slow down"}})
+
+    monkeypatch.setattr(groq_whisper_tool.httpx, "AsyncClient",
+                        lambda **kwargs: real_client(transport=httpx.MockTransport(handler), **kwargs))
+
+    with pytest.raises(GroqTranscriptionError) as caught:
+        _run(audio_file)
+    assert caught.value.retry_after == 8.0

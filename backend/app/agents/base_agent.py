@@ -7,7 +7,8 @@ from typing import Any
 
 from opentelemetry.trace import Status, StatusCode
 
-from app.errors import PermanentError
+from app.errors import PermanentError, describe_error, user_message
+from app.tools.llm_tool import attempt_deadline
 from app.tracing import get_tracer
 
 logger = logging.getLogger(__name__)
@@ -46,12 +47,30 @@ class BaseAgent(ABC):
     # Set to False when run() does its work in a thread. A timeout cannot stop
     # the thread, so a retry would run alongside the attempt it replaces.
     retry_on_timeout: bool = True
+    # The longest wait a provider's Retry-After can add before the next attempt. A provider
+    # asking for longer (a daily limit, say) will not be ready within this run anyway.
+    max_retry_after_seconds: float = 30.0
 
     def _run_timeout(self) -> float | None:
         """The limit put around each run() call. None when run() applies timeout_seconds itself,
         for example to leave out time spent waiting for its turn; a timeout raised inside run()
         is then handled the same way."""
         return self.timeout_seconds
+
+    def _retry_delay(self, attempt: int, error: Exception | None) -> float:
+        """The backoff, or longer if the provider asked us to wait (Retry-After), up to
+        max_retry_after_seconds."""
+        delay = self._backoff_delay(attempt)
+        retry_after = getattr(error, "retry_after", None)
+        if retry_after is None:
+            return delay
+        asked = min(float(retry_after), self.max_retry_after_seconds)
+        if asked > delay:
+            logger.info(
+                "waiting as the provider asked before retrying",
+                extra={"agent": self.name, "attempt": attempt, "retry_after_seconds": round(asked, 1)},
+            )
+        return max(delay, asked)
 
     def _backoff_delay(self, attempt: int) -> float:
         """Base delay doubled per attempt, scaled to between half and all of it."""
@@ -93,9 +112,11 @@ class BaseAgent(ABC):
                         extra={"agent": self.name, "attempt": attempt},
                     )
 
-                    result = await asyncio.wait_for(
-                        self.run(**kwargs), timeout=self._run_timeout()
-                    )
+                    # Model calls inside run() share this attempt's time across the provider
+                    # fallback chain, so a fallback still has time to answer
+                    run_timeout = self._run_timeout()
+                    with attempt_deadline(run_timeout):
+                        result = await asyncio.wait_for(self.run(**kwargs), timeout=run_timeout)
 
                     logger.info(
                         "agent execution succeeded",
@@ -121,7 +142,9 @@ class BaseAgent(ABC):
                     _mark_attempt_failed(attempt_span, "permanent_error", exc)
                     logger.error(
                         "agent execution failed permanently",
-                        extra={"agent": self.name, "attempt": attempt, "error": str(exc)},
+                        extra={"agent": self.name, "attempt": attempt, "error": describe_error(exc),
+                               "error_type": type(exc).__name__},
+                        exc_info=exc,
                     )
                     return self._give_up(exc, attempt)
 
@@ -130,23 +153,29 @@ class BaseAgent(ABC):
                     _mark_attempt_failed(attempt_span, "error", exc)
                     logger.warning(
                         "agent execution failed",
-                        extra={"agent": self.name, "attempt": attempt, "error": str(exc)},
+                        extra={"agent": self.name, "attempt": attempt, "error": describe_error(exc),
+                               "error_type": type(exc).__name__},
+                        exc_info=exc,
                     )
 
             # The wait between attempts sits outside the attempt spans, so it shows as a gap
             if attempt < self.max_retries:
-                await asyncio.sleep(self._backoff_delay(attempt))
+                await asyncio.sleep(self._retry_delay(attempt, last_error))
 
+        # The stored error is a plain message, so the last attempt's detail is logged here as well
         logger.error(
             "agent execution exhausted retries",
-            extra={"agent": self.name, "attempts": self.max_retries},
+            extra={"agent": self.name, "attempts": self.max_retries,
+                   "error": describe_error(last_error) if last_error else None,
+                   "error_type": type(last_error).__name__ if last_error else None},
         )
         return self._give_up(last_error, self.max_retries)
 
     def _give_up(self, error: Exception | None, attempts: int) -> AgentResult:
         return AgentResult(
             success=False,
-            error=str(error) if error else "unknown error",
+            # A plain message: a provider's own text (model names, status, response body) stays in the logs
+            error=user_message(error) if error else "unknown error",
             attempts=attempts,
         )
 

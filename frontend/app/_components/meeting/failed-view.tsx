@@ -1,38 +1,21 @@
 "use client";
 
 import Link from "next/link";
-import { useState } from "react";
 
-import { ApiError, retryMeeting } from "../../_lib/api";
-import { sentence } from "../../_lib/format";
 import { orderedSegments } from "../../_lib/segments";
 import type { MeetingDetail } from "../../_lib/types";
 import { Button } from "../ui/button";
 import { Transcript } from "./transcript";
+import { useRetry } from "./use-retry";
 
 type Props = { id: string; detail: MeetingDetail; onRetried: () => void; onDelete: () => void };
 
 /** Shows the server's reason as it was sent, then the ways forward. */
 export function FailedView({ id, detail, onRetried, onDelete }: Props) {
-  const [busy, setBusy] = useState(false);
-  const [problem, setProblem] = useState<string | null>(null);
+  const { busy, problem, retry } = useRetry(id, onRetried);
   const error = detail.error ?? "No reason was given.";
   const audioGone = /audio file is no longer/i.test(error);
   const segments = orderedSegments(detail.segments, detail.text);
-
-  const retry = async () => {
-    if (busy) return;
-    setBusy(true);
-    setProblem(null);
-    try {
-      await retryMeeting(id);
-      onRetried();
-    } catch (err) {
-      setProblem(err instanceof ApiError ? sentence(err.message) : "Could not reach the server. Nothing was changed.");
-    } finally {
-      setBusy(false);
-    }
-  };
 
   return (
     <div>

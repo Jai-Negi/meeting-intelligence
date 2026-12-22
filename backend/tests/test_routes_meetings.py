@@ -714,3 +714,27 @@ def test_a_failed_commit_leaves_no_file_behind(client, no_background, tmp_path, 
 
     assert _meeting_count() == 0
     assert _uploads_left(tmp_path) == []
+
+
+def test_the_detail_names_the_meeting_and_when_it_was_uploaded(client, no_background):
+    """A meeting page can name itself without asking for the whole history list."""
+    job_id = _upload(client, name="Weekly sync.mp3").json()["job_id"]
+
+    body = client.get(f"/meetings/{job_id}").json()
+    listed = next(m for m in client.get("/meetings").json() if m["job_id"] == job_id)
+
+    assert body["filename"] == "Weekly sync.mp3"
+    assert body["created_at"] == listed["created_at"]
+
+
+def test_a_transcribed_meeting_still_names_itself(client, monkeypatch):
+    monkeypatch.setattr(routes_meetings, "TranscriptionAgent", _fake_agent(_ok(_transcript())))
+    for name in ("ActionItemAgent", "TimelineAgent", "DecisionAgent"):
+        monkeypatch.setattr(routes_meetings, name, _fake_agent(_ok([])))
+    monkeypatch.setattr(routes_meetings, "SummaryAgent", _fake_agent(_ok(_summary())))
+    job_id = _upload(client, name="Planning.m4a").json()["job_id"]
+
+    body = client.get(f"/meetings/{job_id}").json()
+
+    assert body["text"] is not None
+    assert (body["filename"], bool(body["created_at"])) == ("Planning.m4a", True)

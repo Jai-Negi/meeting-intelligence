@@ -44,7 +44,8 @@ class Meeting(Base):
     status: Mapped[str] = mapped_column(String, nullable=False, default="processing")
     error: Mapped[str | None] = mapped_column(Text, nullable=True)
 
-    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=_utcnow)
+    # Indexed for the history list, which is sorted newest first
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=_utcnow, index=True)
     updated_at: Mapped[datetime] = mapped_column(
         DateTime(timezone=True), default=_utcnow, onupdate=_utcnow
     )
@@ -96,7 +97,7 @@ class TranscriptSegment(Base):
     __tablename__ = "transcript_segments"
 
     id: Mapped[str] = mapped_column(String, primary_key=True, default=_new_uuid)
-    transcript_id: Mapped[str] = mapped_column(ForeignKey("transcripts.id"), nullable=False)
+    transcript_id: Mapped[str] = mapped_column(ForeignKey("transcripts.id"), nullable=False, index=True)
     start: Mapped[float] = mapped_column(Float, nullable=False)
     end: Mapped[float] = mapped_column(Float, nullable=False)
     text: Mapped[str] = mapped_column(Text, nullable=False)
@@ -114,7 +115,7 @@ class ActionItem(Base):
     __tablename__ = "action_items"
 
     id: Mapped[str] = mapped_column(String, primary_key=True, default=_new_uuid)
-    meeting_id: Mapped[str] = mapped_column(ForeignKey("meetings.id"), nullable=False)
+    meeting_id: Mapped[str] = mapped_column(ForeignKey("meetings.id"), nullable=False, index=True)
     description: Mapped[str] = mapped_column(Text, nullable=False)
     owner: Mapped[str | None] = mapped_column(String, nullable=True)
     due_date: Mapped[str | None] = mapped_column(String, nullable=True)
@@ -133,7 +134,7 @@ class TimelineEvent(Base):
     __tablename__ = "timeline_events"
 
     id: Mapped[str] = mapped_column(String, primary_key=True, default=_new_uuid)
-    meeting_id: Mapped[str] = mapped_column(ForeignKey("meetings.id"), nullable=False)
+    meeting_id: Mapped[str] = mapped_column(ForeignKey("meetings.id"), nullable=False, index=True)
     topic: Mapped[str] = mapped_column(String, nullable=False)
     summary: Mapped[str] = mapped_column(Text, nullable=False)
     approx_time: Mapped[str | None] = mapped_column(String, nullable=True)
@@ -152,7 +153,7 @@ class Decision(Base):
     __tablename__ = "decisions"
 
     id: Mapped[str] = mapped_column(String, primary_key=True, default=_new_uuid)
-    meeting_id: Mapped[str] = mapped_column(ForeignKey("meetings.id"), nullable=False)
+    meeting_id: Mapped[str] = mapped_column(ForeignKey("meetings.id"), nullable=False, index=True)
     decision: Mapped[str] = mapped_column(Text, nullable=False)
     context: Mapped[str | None] = mapped_column(Text, nullable=True)
 
@@ -191,7 +192,7 @@ class ResultFlag(Base):
     __tablename__ = "result_flags"
 
     id: Mapped[str] = mapped_column(String, primary_key=True, default=_new_uuid)
-    meeting_id: Mapped[str] = mapped_column(ForeignKey("meetings.id"), nullable=False)
+    meeting_id: Mapped[str] = mapped_column(ForeignKey("meetings.id"), nullable=False, index=True)
     # "meeting", "action_item", "decision" or "summary"
     kind: Mapped[str] = mapped_column(String, nullable=False)
     # Position of the item in its list, or None for the whole meeting or the summary

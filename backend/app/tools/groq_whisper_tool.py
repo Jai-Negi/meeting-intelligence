@@ -5,7 +5,14 @@ from pathlib import Path
 import httpx
 
 from app.config import GROQ_MAX_UPLOAD_MB, get_settings
-from app.errors import PermanentError, is_permanent_http_status
+from app.errors import (
+    PermanentError,
+    ServiceError,
+    describe_error,
+    http_failure_kind,
+    is_permanent_http_status,
+    retry_after_seconds,
+)
 from app.tools.whisper_tool import TranscriptResult, TranscriptSegment
 
 logger = logging.getLogger(__name__)
@@ -13,8 +20,11 @@ logger = logging.getLogger(__name__)
 GROQ_TRANSCRIPTION_URL = "https://api.groq.com/openai/v1/audio/transcriptions"
 
 
-class GroqTranscriptionError(Exception):
-    """Raised when Groq's hosted Whisper cannot transcribe a file."""
+class GroqTranscriptionError(ServiceError):
+    """Raised when Groq's hosted Whisper cannot transcribe a file. The message is the full detail
+    for logs; users see the plain user_message for its kind (see ServiceError)."""
+
+    service = "transcription service"
 
 
 class GroqTranscriptionPermanentError(GroqTranscriptionError, PermanentError):
@@ -59,29 +69,41 @@ async def transcribe_audio_groq(
 
     logger.info("groq transcription started", extra={"file": str(file_path), "model": model_name})
 
-    async with httpx.AsyncClient(timeout=httpx.Timeout(300.0)) as client:
-        response = await client.post(
-            GROQ_TRANSCRIPTION_URL,
-            headers={"Authorization": f"Bearer {settings.groq_api_key}"},
-            data={"model": model_name, "response_format": "verbose_json"},
-            files={"file": (file_path.name, audio)},
-        )
+    # A network failure or timeout is an ordinary, retryable transcription error, not a raw httpx one
+    try:
+        async with httpx.AsyncClient(timeout=httpx.Timeout(300.0)) as client:
+            response = await client.post(
+                GROQ_TRANSCRIPTION_URL,
+                headers={"Authorization": f"Bearer {settings.groq_api_key}"},
+                data={"model": model_name, "response_format": "verbose_json"},
+                files={"file": (file_path.name, audio)},
+            )
+    except httpx.HTTPError as exc:
+        raise GroqTranscriptionError(f"Groq transcription request failed: {describe_error(exc)}",
+                                     kind=http_failure_kind(exc)) from exc
 
     if response.status_code != 200:
         if is_permanent_http_status(response.status_code):
-            raise GroqTranscriptionPermanentError(_describe_error(response))
-        raise GroqTranscriptionError(_describe_error(response))
-
-    payload = response.json()
-
-    segments = [
-        TranscriptSegment(
-            start=float(segment["start"]),
-            end=float(segment["end"]),
-            text=segment["text"].strip(),
+            raise GroqTranscriptionPermanentError(_describe_error(response), kind="refused")
+        raise GroqTranscriptionError(
+            _describe_error(response),
+            kind=http_failure_kind(None, response.status_code),
+            retry_after=retry_after_seconds(response.headers.get("retry-after")),
         )
-        for segment in payload.get("segments", [])
-    ]
+
+    try:
+        payload = response.json()
+        segments = [
+            TranscriptSegment(
+                start=float(segment["start"]),
+                end=float(segment["end"]),
+                text=segment["text"].strip(),
+            )
+            for segment in payload.get("segments", [])
+        ]
+    except (ValueError, KeyError, TypeError, AttributeError) as exc:
+        raise GroqTranscriptionError(f"Groq returned a transcription that could not be read: {describe_error(exc)}",
+                                     kind="unreadable") from exc
 
     logger.info(
         "groq transcription completed",

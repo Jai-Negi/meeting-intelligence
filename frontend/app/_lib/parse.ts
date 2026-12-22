@@ -139,6 +139,7 @@ export function parseMeetingDetail(v: unknown): MeetingDetail | null {
     decisions: many(v.decisions, decision, bad, "decisions"),
     error: str(v.error),
     flags: many(v.flags, flag, bad, "flags"),
+    filename: str(v.filename) ?? undefined,
     created_at: str(v.created_at) ?? undefined,
     unreadable: bad.count,
     unreadableBy: bad.by,
