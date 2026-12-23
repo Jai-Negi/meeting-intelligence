@@ -7,11 +7,22 @@ from dataclasses import dataclass, field
 from pathlib import Path
 from typing import Any
 
+from app.errors import PermanentError
+
 logger = logging.getLogger(__name__)
 
 _model_cache: dict[str, Any] = {}
 # Two jobs starting together must not both load the model
 _model_lock = threading.Lock()
+
+
+class UnreadableAudioError(PermanentError):
+    """Whisper could not decode the file. Trying again cannot help, and users need to know the
+    recording itself is the problem (ffmpeg's own output stays in the logs)."""
+
+
+# How Whisper's load_audio words an ffmpeg failure
+_AUDIO_LOAD_FAILED = "Failed to load audio"
 
 
 @dataclass
@@ -135,7 +146,12 @@ async def transcribe_audio(
         _turn.give_back()
         raise
 
-    raw_result = await asyncio.wait_for(running, timeout=timeout_seconds)
+    try:
+        raw_result = await asyncio.wait_for(running, timeout=timeout_seconds)
+    except RuntimeError as exc:
+        if str(exc).startswith(_AUDIO_LOAD_FAILED):
+            raise UnreadableAudioError("the recording could not be read as audio, check that the file plays") from exc
+        raise
 
     segments = [
         TranscriptSegment(
