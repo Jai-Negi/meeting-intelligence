@@ -6,6 +6,7 @@ from pathlib import Path
 from fastapi import APIRouter, BackgroundTasks, Depends, HTTPException, UploadFile
 from opentelemetry import trace
 from opentelemetry.trace import Status, StatusCode
+from sqlalchemy.exc import SQLAlchemyError
 from sqlalchemy.orm import Session
 
 from app.tools.validators import (
@@ -20,6 +21,7 @@ from app.agents.summary_agent import SummaryAgent
 from app.agents.timeline_agent import TimelineAgent
 from app.agents.transcription_agent import TranscriptionAgent
 from app.config import get_settings
+from app.errors import describe_error
 from app.database.models import (
     ActionItem,
     Decision,
@@ -84,16 +86,27 @@ async def _process_transcription(meeting_id: str, file_path: Path) -> None:
 
 
 def _record_outcome(span, meeting_id: str) -> None:
-    """Puts the meeting's final status on its span, and marks the span as an error if it failed."""
+    """Puts the meeting's final status on its span, and marks the span as an error if it failed.
+
+    Only the trace depends on this read, and the meeting's status is already saved, so a
+    database error here (for example a lock) is logged and the span says the status is unknown.
+    """
     db = SessionLocal()
     try:
         meeting = db.query(Meeting).filter_by(id=meeting_id).first()
         status = meeting.status if meeting is not None else "missing"
+    except SQLAlchemyError as exc:
+        logger.warning(
+            "could not read the meeting's final status for its trace",
+            extra={"meeting_id": meeting_id, "error": describe_error(exc), "error_type": type(exc).__name__},
+        )
+        status = "unknown"
     finally:
         db.close()
 
     span.set_attribute("app.meeting.status", status)
-    if status != "completed":
+    # An unread status says nothing about the meeting, so the span is not marked as failed for it
+    if status not in ("completed", "unknown"):
         span.set_status(Status(StatusCode.ERROR, f"meeting {status}"))
 
 
