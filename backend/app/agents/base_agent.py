@@ -7,7 +7,7 @@ from typing import Any
 
 from opentelemetry.trace import Status, StatusCode
 
-from app.errors import PermanentError, describe_error, user_message
+from app.errors import OwnWordingError, PermanentError, describe_error, user_message
 from app.tools.llm_tool import attempt_deadline
 from app.tracing import get_tracer
 
@@ -22,8 +22,8 @@ class AgentResult:
     attempts: int = 1
 
 
-class AgentError(Exception):
-    pass
+class AgentError(OwnWordingError):
+    """An agent's own failure, worded for users."""
 
 
 class BaseAgent(ABC):
