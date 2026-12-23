@@ -53,19 +53,32 @@ def http_failure_kind(exc: BaseException, status_code: int | None = None) -> str
     return "timeout" if "Timeout" in type(exc).__name__ else "unavailable"
 
 
+class OwnWordingError(Exception):
+    """An error whose message we wrote for users, so it can be shown as it is. Agents' own
+    errors (such as "expected a JSON array of decisions") are this kind."""
+
+
+# Anything else may carry a file path, a library's internals or a reply's text, so users get
+# this and the detail stays in the logs, which every agent failure is written to
+UNEXPECTED_STEP_MESSAGE = "an unexpected error stopped this step (the details are in the server log)"
+
+
 def user_message(exc: BaseException) -> str:
-    """What a user may be told about an error: the plain message of a ServiceError, otherwise
-    the error's own message (our own wording), never blank."""
+    """What a user may be told about an error, never blank: the plain message of a ServiceError,
+    our own wording for an OwnWordingError, and a generic message for anything else."""
     if isinstance(exc, ServiceError):
         return exc.user_message
-    return str(exc).strip() or describe_error(exc)
+    if isinstance(exc, OwnWordingError):
+        return str(exc).strip() or describe_error(exc)
+    return UNEXPECTED_STEP_MESSAGE
 
 
-class PermanentError(Exception):
+class PermanentError(OwnWordingError):
     """
     A failure that retrying cannot fix, such as a missing API key, a file
     that is too large, or a request the provider rejects as invalid. Agents
-    stop at the first one instead of spending their retries on it.
+    stop at the first one instead of spending their retries on it. Its message
+    is our own wording (a provider's rejection is a ServiceError, which has its own).
     """
 
 
