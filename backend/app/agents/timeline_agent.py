@@ -2,7 +2,7 @@ import logging
 from dataclasses import dataclass
 from typing import Any
 
-from app.agents.base_agent import BaseAgent
+from app.agents.base_agent import AgentError, BaseAgent
 from app.config import get_settings
 from app.guardrails.prompting import system_prompt, transcript_block
 from app.guardrails.schemas import TIMELINE_SCHEMA, TimelineEventOut, unwrap_list, validate_items
@@ -39,7 +39,7 @@ class TimelineEventData:
     approx_time: str | None
 
 
-class TimelineAgentError(Exception):
+class TimelineAgentError(AgentError):
     pass
 
 
