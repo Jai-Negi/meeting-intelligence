@@ -2,7 +2,7 @@ import logging
 from dataclasses import dataclass
 from typing import Any
 
-from app.agents.base_agent import BaseAgent
+from app.agents.base_agent import AgentError, BaseAgent
 from app.config import get_settings
 from app.guardrails.prompting import system_prompt, transcript_block
 from app.guardrails.schemas import ACTION_ITEMS_SCHEMA, ActionItemOut, unwrap_list, validate_items
@@ -36,7 +36,7 @@ class ActionItemData:
     due_date: str | None
 
 
-class ActionItemAgentError(Exception):
+class ActionItemAgentError(AgentError):
     pass
 
 
