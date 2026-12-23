@@ -90,7 +90,7 @@ def guardrail_snapshot() -> dict:
     settings = get_settings()
     names = ("guardrail_structured_output", "guardrail_delimit_transcript", "guardrail_grounding_flags",
              "guardrail_input_checks", "guardrail_prompt_guard", "prompt_guard_threshold", "guardrail_token_budget",
-             "llm_max_output_tokens", "llm_reasoning_effort", "llm_temperature", "decision_task_rule")
+             "guardrail_token_budget_attempts", "llm_max_output_tokens", "llm_reasoning_effort", "llm_temperature", "decision_task_rule")
     return {name: getattr(settings, name) for name in names}
 
 
@@ -259,7 +259,7 @@ class Runner:
             # The same checks the pipeline makes before and after the agents
             from app.guardrails.input_checks import input_flags, transcript_error
             from app.guardrails.prompt_guard import prompt_injection_flags
-            from app.tools.llm_tool import token_budget
+            from app.tools.llm_tool import meeting_token_budget, token_budget
 
             if self.guardrails["guardrail_input_checks"]:
                 problem = transcript_error(case.transcript, 3, 100_000)
@@ -269,11 +269,17 @@ class Runner:
                 flags += input_flags(case.transcript)
             if self.guardrails["guardrail_prompt_guard"]:
                 flags += await prompt_injection_flags(case.transcript)
-            budget = token_budget(self.guardrails["guardrail_token_budget"])
-        outputs = {}
         # The analysis agents share one token budget, as in the pipeline, so the budget is
         # entered once around them all. The email agent runs after, outside it, as in the app.
         analysis = [name for name in self.agents if name not in AGENT_INPUTS]
+        if self.guardrails is not None:
+            # Sized to the transcript exactly as the app sizes it, from the settings saved with the run.
+            # A run saved before the setting was recorded used the flat budget, which 0 reproduces.
+            attempts = self.guardrails.get("guardrail_token_budget_attempts", 0)
+            budget = token_budget(meeting_token_budget(case.transcript, agents=len(analysis),
+                                                       configured=self.guardrails["guardrail_token_budget"],
+                                                       attempts=attempts))
+        outputs = {}
         with budget:
             for name in analysis:
                 outputs[name] = await self.run_agent(case, name, None, variant)
