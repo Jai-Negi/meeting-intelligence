@@ -187,6 +187,7 @@ h1.a-clamp {
   transform: none;
 }
 
+/* A literal on purpose: older browsers do not give ::backdrop the page's custom properties. This is --stage at 50%. */
 .a-dialog::backdrop {
   background: rgba(17, 20, 22, 0.5);
   opacity: 0;
@@ -448,6 +449,12 @@ h1.a-clamp {
 #main [tabindex="-1"]:focus,
 #main [tabindex="-1"]:focus-visible {
   outline: none;
+}
+
+/* A result row reached from a flag link is where the reader now is, so it keeps the outline. */
+#main .a-item[tabindex="-1"]:focus-visible {
+  outline: 3px solid var(--primary);
+  outline-offset: 2px;
 }
 
 /* Waiting transcript: ruled lines, no words, a very slow pulse. */
@@ -886,12 +893,24 @@ html {
   list-style: none;
 }
 
+/* Only the border pulses: fading the whole chip took its text below AA contrast. */
 .a-chips li {
   padding: 0.25rem 0.625rem;
   border: 1px solid var(--line-strong);
   border-radius: 4px;
   font-size: 0.875rem;
-  animation: a-pulse 1.6s ease-in-out infinite;
+  animation: a-chip-pulse 1.6s ease-in-out infinite;
+}
+
+/* Between two borders that both stay above 3:1, so the chip's edge never fades out. */
+@keyframes a-chip-pulse {
+  0%,
+  100% {
+    border-color: var(--line-strong);
+  }
+  50% {
+    border-color: var(--ink);
+  }
 }
 
 /* A flag lands on its item a moment after the item is marked. */
