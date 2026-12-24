@@ -200,10 +200,6 @@ h3 {
   animation: sweep var(--sweep-ms, 240ms) var(--ease-snap) var(--delay, 0ms) both;
 }
 
-.rise {
-  animation: rise 240ms var(--ease-snap) var(--delay, 0ms) both;
-}
-
 @keyframes sweep {
   from {
     background-size: 0% 100%, 0% 1.5px;
