@@ -8,6 +8,7 @@ import { languageName, validLang } from "../../_lib/format";
 import { scrollRowIntoView } from "../../_lib/motion";
 import { hasTimes } from "../../_lib/segments";
 import type { Segment } from "../../_lib/types";
+import { MarkIcon } from "../ui/marker";
 import { countHits, TranscriptRow, type RowMark } from "./transcript-row";
 
 export type Highlight = { from: number; to: number; kind: Exclude<RowMark, null>; key: number };
@@ -110,10 +111,13 @@ export function Transcript({ segments, language, highlight, scrollTick = 0, head
         </div>
         <p className="mt-2 flex flex-wrap items-center gap-x-4 gap-y-1 text-[0.8125rem] text-ink-soft">
           <span className="inline-flex items-center gap-1.5">
+            {/* The same icon the marked line shows, so the two kinds are not told apart by colour alone */}
+            <MarkIcon kind="action" className="text-ink" />
             <span className="a-swatch inline-block h-3 w-5 rounded-[2px] border border-mark-action-ink bg-mark-action" aria-hidden="true" />
             Source of an action item
           </span>
           <span className="inline-flex items-center gap-1.5">
+            <MarkIcon kind="decision" className="text-ink" />
             <span className="a-swatch inline-block h-3 w-5 rounded-[2px] border border-mark-decision-ink bg-mark-decision" aria-hidden="true" />
             Source of a decision
           </span>
