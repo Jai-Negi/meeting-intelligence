@@ -39,6 +39,11 @@ export function useUploadState(): UploadState {
   return useSyncExternalStore(subscribe, () => state, () => IDLE);
 }
 
+/** Whether a refused upload was refused for its type, so the accepted formats are worth showing. Size and name refusals are 400s too. */
+export function isFormatRefusal(status: number, message: string): boolean {
+  return status === 415 || (status === 400 && /unsupported file type/i.test(message));
+}
+
 function fail(file: File, message: string, extra: { retry?: boolean; formats?: boolean; unsure?: boolean } = {}) {
   set({ phase: "error", file, message, retry: extra.retry ?? false, formats: extra.formats ?? false, unsure: extra.unsure ?? false });
 }
@@ -77,7 +82,7 @@ export async function startUpload(file: File): Promise<void> {
     if (err instanceof UploadError && err.failure.kind === "server") {
       const { status, message } = err.failure;
       fail(file, sentence(message), {
-        formats: status === 400 || status === 415,
+        formats: isFormatRefusal(status, message),
         retry: status >= 500 || status === 408 || status === 429,
       });
     } else if (err instanceof UploadError && err.failure.kind === "unsure") {
