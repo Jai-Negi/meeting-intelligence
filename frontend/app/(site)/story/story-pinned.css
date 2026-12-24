@@ -463,7 +463,7 @@
     top: 6cqw;
     height: 6cqw;
     border-bottom: 2px solid var(--primary);
-    background: linear-gradient(to bottom, transparent, rgb(30 58 60 / 0.09));
+    background: linear-gradient(to bottom, transparent, color-mix(in srgb, var(--primary) 9%, transparent));
     transform: translateY(calc(var(--sc) * 38cqw));
     opacity: calc(min(1, calc(var(--sc) * 20)) * min(1, calc((1 - var(--sc)) * 20)));
     pointer-events: none;
@@ -536,7 +536,7 @@
     border-left: 0.35cqw solid var(--kind);
     border-radius: 0.5cqw;
     background: var(--surface);
-    box-shadow: 0 0.8cqw 2cqw rgb(17 20 22 / 0.22);
+    box-shadow: 0 0.8cqw 2cqw color-mix(in srgb, var(--stage) 22%, transparent);
     color: var(--ink);
     font-family: var(--font-said);
     font-size: 1em;
