@@ -738,3 +738,30 @@ def test_a_transcribed_meeting_still_names_itself(client, monkeypatch):
 
     assert body["text"] is not None
     assert (body["filename"], bool(body["created_at"])) == ("Planning.m4a", True)
+
+
+def test_a_locked_database_when_reading_the_final_status_only_affects_the_trace(client, monkeypatch, spans, caplog):
+    from sqlalchemy.exc import OperationalError
+
+    job_id = _seed_meeting()
+
+    async def pipeline(meeting_id, file_path):
+        pass  # the meeting's status was saved by the job itself
+
+    class _LockedSession:
+        def query(self, *args):
+            raise OperationalError("SELECT", {}, Exception("database is locked"))
+
+        def close(self):
+            pass
+
+    monkeypatch.setattr(routes_meetings, "_run_pipeline", pipeline)
+    monkeypatch.setattr(routes_meetings, "SessionLocal", _LockedSession)
+
+    asyncio.run(routes_meetings._process_transcription(job_id, Path("standup.mp3")))
+
+    root = _root(spans())
+    assert root.attributes["app.meeting.status"] == "unknown"
+    assert root.status.status_code == StatusCode.UNSET  # not counted as a failed meeting
+    assert any(r.getMessage() == "could not read the meeting's final status for its trace" and r.meeting_id == job_id
+               for r in caplog.records)
