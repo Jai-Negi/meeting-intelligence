@@ -11,9 +11,19 @@ on:
       - "frontend/**"
       - ".github/workflows/frontend-checks.yml"
 
+# Read-only token: these jobs only check the code
+permissions:
+  contents: read
+
+# A newer push to the same branch or pull request replaces a run still going
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
 jobs:
   check:
     runs-on: ubuntu-latest
+    timeout-minutes: 15
     defaults:
       run:
         working-directory: frontend
@@ -29,6 +39,10 @@ jobs:
       - name: Install dependencies
         run: npm ci
 
+      # Fails on a high or critical advisory in what the app ships; build tools are left out
+      - name: Audit production dependencies
+        run: npm audit --omit=dev --audit-level=high
+
       - name: Generate route types
         run: npx next typegen
 
@@ -37,6 +51,9 @@ jobs:
 
       - name: Lint
         run: npx eslint app/
+
+      - name: Unit tests
+        run: npm test
 
       - name: Build
         run: npm run build
