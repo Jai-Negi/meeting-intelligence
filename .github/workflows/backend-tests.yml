@@ -5,9 +5,19 @@ on:
     branches: [main]
   pull_request:
 
+# Read-only token: these jobs only check the code
+permissions:
+  contents: read
+
+# A newer push to the same branch or pull request replaces a run still going
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
 jobs:
   test:
     runs-on: ubuntu-latest
+    timeout-minutes: 20
     defaults:
       run:
         working-directory: backend
@@ -43,6 +53,7 @@ jobs:
   # Whisper and no torch, and the whole suite must still pass.
   test-hosted:
     runs-on: ubuntu-latest
+    timeout-minutes: 15
     defaults:
       run:
         working-directory: backend
@@ -68,6 +79,7 @@ jobs:
   # set, so a broken Dockerfile shows up here rather than at deploy time.
   docker-hosted:
     runs-on: ubuntu-latest
+    timeout-minutes: 15
     steps:
       - uses: actions/checkout@v7
 
