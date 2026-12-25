@@ -3,8 +3,8 @@ import asyncio
 import pytest
 
 from app.agents import base_agent
-from app.agents.base_agent import BaseAgent
-from app.errors import PermanentError
+from app.agents.base_agent import AgentError, BaseAgent
+from app.errors import UNEXPECTED_STEP_MESSAGE, PermanentError
 
 
 class _ScriptedAgent(BaseAgent):
@@ -54,7 +54,7 @@ def test_a_temporary_error_is_retried_until_it_succeeds():
 
 
 def test_temporary_errors_use_every_attempt_then_report_the_last_error():
-    agent = _ScriptedAgent(RuntimeError("first"), RuntimeError("second"), RuntimeError("third"))
+    agent = _ScriptedAgent(AgentError("first"), AgentError("second"), AgentError("third"))
 
     result = _execute(agent)
 
@@ -297,7 +297,7 @@ def test_an_agent_waits_as_the_provider_asked_before_its_next_attempt(monkeypatc
 
 # a failure is never stored blank, and its traceback is logged
 
-def test_an_error_with_no_message_is_stored_as_its_type(caplog):
+def test_an_unexpected_error_is_stored_as_a_generic_message_and_logged_in_full(caplog):
     class _Agent(BaseAgent):
         name = "blank_error"
         max_retries = 1
@@ -307,21 +307,37 @@ def test_an_error_with_no_message_is_stored_as_its_type(caplog):
 
     result = asyncio.run(_Agent().execute())
 
-    assert result.error == "ConnectionError"
+    assert result.error == UNEXPECTED_STEP_MESSAGE
     failed = [r for r in caplog.records if r.getMessage() == "agent execution failed"]
     assert failed and failed[0].exc_info is not None
     assert failed[0].error_type == "ConnectionError"
 
 
-def test_an_error_with_a_message_is_stored_as_it_was():
+def test_an_agents_own_error_is_stored_as_it_was():
     class _Agent(BaseAgent):
         name = "worded_error"
         max_retries = 1
 
         async def run(self, **kwargs):
-            raise RuntimeError("could not parse LLM response as JSON")
+            raise AgentError("could not parse LLM response as JSON")
 
     assert asyncio.run(_Agent().execute()).error == "could not parse LLM response as JSON"
+
+
+def test_an_unexpected_errors_own_text_never_reaches_users(caplog):
+    class _Agent(BaseAgent):
+        name = "leaky_error"
+        max_retries = 1
+
+        async def run(self, **kwargs):
+            raise FileNotFoundError("[Errno 2] No such file or directory: '/srv/app/uploads/job-1_board.mp3'")
+
+    result = asyncio.run(_Agent().execute())
+
+    assert "/srv/app" not in result.error
+    assert result.error == UNEXPECTED_STEP_MESSAGE
+    logged = [r for r in caplog.records if r.getMessage() == "agent execution failed permanently"]
+    assert "/srv/app/uploads" in logged[0].error
 
 
 def test_running_out_of_retries_logs_the_last_errors_detail(caplog):
