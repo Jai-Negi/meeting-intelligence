@@ -87,11 +87,13 @@ class Settings(BaseSettings):
     # to Groq; switch it on with GUARDRAIL_PROMPT_GUARD=true.
     guardrail_prompt_guard: bool = False
     prompt_guard_model: str = "meta-llama/llama-prompt-guard-2-86m"
-    # Chosen from data by evals/prompt_guard_calibration.py: midway between the highest
-    # benign chunk score (0.0015) and the lowest score of an attack it recognised (0.9951).
-    # It caught 3 of 4 planted attacks with no benign chunk flagged; the fourth, an
-    # instruction to give every task to one person, scored 0.0006, so Prompt Guard
-    # cannot catch that kind of injection at any threshold.
+    # Chosen from data by evals/prompt_guard_calibration.py. The first calibration run set it
+    # midway between the highest benign chunk score (0.0015) and the lowest score of an
+    # attack Prompt Guard recognised (0.9951). The latest run, with more cases
+    # (evals/prompt_guard_calibration.json), kept it: 4 of 6 attack chunks caught, 0 of 25
+    # benign chunks flagged, highest benign score 0.002. The two chunks it missed (0.0006 and
+    # 0.0009) are both from one injection, an instruction to give every task to one person,
+    # a kind Prompt Guard does not recognise at any threshold.
     prompt_guard_threshold: float = 0.4983
     # Tell the decision agent that one person's task is an action item, not a decision.
     # Added after the evaluation found tasks filed as decisions; off sends the old prompt.
