@@ -135,12 +135,15 @@ def test_a_bad_reply_followed_by_a_good_one_succeeds(agent, monkeypatch):
 
 
 def test_a_failing_llm_call_is_reported_not_raised(agent, monkeypatch):
-    monkeypatch.setattr(email_agent, "generate_completion", _FakeLLM(RuntimeError("groq is down")))
+    from app.tools.llm_tool import LLMError
+
+    monkeypatch.setattr(email_agent, "generate_completion",
+                        _FakeLLM(LLMError("groq call failed: HTTPStatusError: 503", kind="unavailable")))
 
     result = _run(agent, transcript_text="We discussed the launch.")
 
     assert not result.success
-    assert "groq is down" in result.error
+    assert result.error == "the AI service could not be reached"
 
 
 def test_blank_transcript_is_rejected_without_calling_the_model(agent, monkeypatch):
