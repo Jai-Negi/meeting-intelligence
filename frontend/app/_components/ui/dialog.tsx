@@ -20,8 +20,11 @@ type Props = {
 export function Dialog({ open, onClose, title, locked, describedBy, children }: Props) {
   const ref = useRef<HTMLDialogElement>(null);
   const titleId = useId();
+  // Whether the parent still wants it open: a close the parent asked for is not reported back to it
+  const wanted = useRef(open);
 
   useEffect(() => {
+    wanted.current = open;
     const el = ref.current;
     if (!el) return;
     if (open && !el.open) el.showModal();
@@ -37,7 +40,10 @@ export function Dialog({ open, onClose, title, locked, describedBy, children }: 
       onCancel={(e) => {
         if (locked) e.preventDefault();
       }}
-      onClose={onClose}
+      onClose={() => {
+        // A close the parent asked for is not reported back, nor is a late close event arriving after a reopen
+        if (wanted.current && !ref.current?.open) onClose();
+      }}
       onClick={(e) => {
         if (e.target === ref.current && !locked) ref.current?.close();
       }}

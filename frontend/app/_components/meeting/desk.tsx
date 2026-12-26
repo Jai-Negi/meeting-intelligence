@@ -4,7 +4,7 @@ import { useCallback, useMemo, useState, type ReactNode } from "react";
 
 import { draftEmail } from "../../_lib/api";
 import { groupFlags } from "../../_lib/flags";
-import { parseFailedSteps } from "../../_lib/partial";
+import { emailGapNote, parseFailedSteps } from "../../_lib/partial";
 import { hasTimes, orderedSegments, segmentAt } from "../../_lib/segments";
 import { SAMPLE_EMAIL, SAMPLE_NOTE } from "../../_lib/fixtures/sample-meeting";
 import type { EmailDraft, MeetingDetail } from "../../_lib/types";
@@ -135,6 +135,7 @@ export function Desk({ id, detail, sample, reveal, header, onRetried }: Props) {
             initial={sample ? SAMPLE_EMAIL : undefined}
             banner={sample ? SAMPLE_NOTE : undefined}
             disabledReason={sample ? "Regenerate is not available in the sample." : undefined}
+            gap={emailGapNote(failed)}
           />
         </Section>
       </div>

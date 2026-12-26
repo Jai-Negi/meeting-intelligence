@@ -5,7 +5,15 @@ import {
 } from "./parse";
 import type { EmailDraft, MeetingDetail, MeetingList } from "./types";
 
-export const API_URL = process.env.NEXT_PUBLIC_API_URL ?? "http://localhost:8000";
+const DEFAULT_API_URL = "http://localhost:8000";
+
+/** The API address from the setting: blank means unset, and trailing slashes go, so paths never start with "//". */
+export function apiBase(value: string | undefined): string {
+  const trimmed = (value ?? "").trim().replace(/\/+$/, "");
+  return trimmed || DEFAULT_API_URL;
+}
+
+export const API_URL = apiBase(process.env.NEXT_PUBLIC_API_URL);
 
 /** An error response from the backend, with its plain explanation. */
 export class ApiError extends Error {

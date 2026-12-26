@@ -8,6 +8,13 @@ type State = "done" | "active" | "waiting";
 
 const CHIPS = ["Action items", "Decisions", "Timeline", "Summary"];
 
+// The tick, the pulse and the empty circle only show the state; this says it to screen readers
+const SAID: Record<State, string> = { done: "done", active: "in progress", waiting: "not started" };
+
+function Said({ state }: { state: State }) {
+  return <span className="sr-only">{`, ${SAID[state]}`}</span>;
+}
+
 function Node({ state, animate }: { state: State; animate: boolean }) {
   return (
     <span className="a-node" data-state={state} data-animate={animate && state === "done" ? "" : undefined} aria-hidden="true">
@@ -45,20 +52,29 @@ export function Pipeline({ transcribing }: { transcribing: boolean }) {
 
   return (
     <div>
-      <ol className="a-pipe">
+      <ol className="a-pipe" aria-label="Meeting progress">
         <li data-state="done">
           <Node state="done" animate={false} />
-          <span>Uploaded</span>
+          <span>
+            Uploaded
+            <Said state="done" />
+          </span>
         </li>
         <li data-state={transcribeState} aria-current={transcribing ? "step" : undefined}>
           <span className="a-line" aria-hidden="true" data-fill={transcribing ? undefined : ""} data-travel={transcribing ? "" : undefined} />
           <Node state={transcribeState} animate={animate} />
-          <span className={transcribing ? "font-semibold" : ""}>Transcribing</span>
+          <span className={transcribing ? "font-semibold" : ""}>
+            Transcribing
+            <Said state={transcribeState} />
+          </span>
         </li>
         <li data-state={analyseState} aria-current={transcribing ? undefined : "step"}>
           <span className="a-line" aria-hidden="true" data-travel={transcribing ? undefined : ""} />
           <Node state={analyseState} animate={animate} />
-          <span className={transcribing ? "text-ink-soft" : "font-semibold"}>Analysing</span>
+          <span className={transcribing ? "text-ink-soft" : "font-semibold"}>
+            Analysing
+            <Said state={analyseState} />
+          </span>
         </li>
       </ol>
       {!transcribing && (

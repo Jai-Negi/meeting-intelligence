@@ -18,22 +18,26 @@ type Props = {
   /** Set for the sample: drafting again is off, with this reason on screen. */
   disabledReason?: string;
   banner?: string;
+  /** Says which inputs the draft had to go without, because their steps failed. */
+  gap?: string | null;
   /** The meeting this draft belongs to, so an edited draft survives moving around the app. Not for the sample. */
   meetingId?: string;
 };
 
-export function EmailEditor({ fetchDraft, initial, disabledReason, banner, meetingId }: Props) {
+export function EmailEditor({ fetchDraft, initial, disabledReason, banner, gap, meetingId }: Props) {
   const announce = useAnnounce();
   const [copied, flashCopied] = useFlash(1600);
   const email = useEmail(fetchDraft, initial ?? null, meetingId);
   const [confirming, setConfirming] = useState(false);
   const subjectId = useId();
   const bodyId = useId();
+  const subjectNoteId = useId();
   const area = useRef<HTMLTextAreaElement>(null);
   const keep = useRef<HTMLButtonElement>(null);
   const subject = useRef<HTMLInputElement>(null);
   const again = useRef<HTMLButtonElement>(null);
   const { draft } = email;
+  const subjectEmpty = !!draft && draft.subject.trim() === "";
 
   useEffect(() => {
     const el = area.current;
@@ -86,6 +90,11 @@ export function EmailEditor({ fetchDraft, initial, disabledReason, banner, meeti
   return (
     <div aria-busy={email.loading}>
       {banner && <p className="mb-3 rounded-[4px] border border-line bg-sunk p-3 text-[0.9375rem]">{banner}</p>}
+      {gap && (
+        <p className="mb-3 max-w-[70ch] rounded-[4px] border border-mark-unsaid-line bg-mark-unsaid p-3 text-[0.9375rem] text-mark-unsaid-ink">
+          {gap}
+        </p>
+      )}
       {!draft ? (
         <div className="max-w-[60ch]">
           <p>
@@ -119,6 +128,8 @@ export function EmailEditor({ fetchDraft, initial, disabledReason, banner, meeti
                 onChange={(e) => email.edit({ ...draft, subject: e.target.value })}
                 className="a-sheet-field font-semibold"
                 readOnly={email.loading}
+                aria-invalid={subjectEmpty || undefined}
+                aria-describedby={subjectEmpty ? subjectNoteId : undefined}
               />
             </div>
             <label htmlFor={bodyId} className="sr-only">
@@ -158,7 +169,10 @@ export function EmailEditor({ fetchDraft, initial, disabledReason, banner, meeti
               )}
             </div>
           </div>
-          {draft.subject.trim() === "" && <p className="mt-1 text-[0.875rem] text-mark-unsaid-ink">Subject is empty.</p>}
+          {/* Always rendered (never display:none), so screen readers treat it as a live region and announce the message */}
+          <p id={subjectNoteId} role="status" className={subjectEmpty ? "mt-1 text-[0.875rem] text-mark-unsaid-ink" : ""}>
+            {subjectEmpty ? "Subject is empty." : ""}
+          </p>
           <p className="mt-2 text-[0.875rem] text-ink-soft">
             Drafted by the app from this meeting. Check the names and dates before you send. Drafts are not saved anywhere. Your edits are
             kept only while this tab stays open, so copy or send the email before you close it.

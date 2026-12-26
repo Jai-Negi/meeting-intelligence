@@ -178,7 +178,9 @@ def estimate_prompt_tokens(transcript_text: str) -> int:
     return -(-ascii_chars // _CHARS_PER_TOKEN) + other + _PROMPT_OVERHEAD_TOKENS
 
 
-def meeting_token_budget(transcript_text: str, agents: int) -> int:
+def meeting_token_budget(
+    transcript_text: str, agents: int, *, configured: int | None = None, attempts: int | None = None
+) -> int:
     """The token budget for one meeting's agents. 0 means no budget.
 
     The configured budget, raised for a long transcript so that each agent can
@@ -186,10 +188,13 @@ def meeting_token_budget(transcript_text: str, agents: int) -> int:
     used the whole budget on the agents' first calls and no retry could run.
     The budget is checked before each call, so the calls already under way when it
     runs out can take the total somewhat past it.
+
+    configured and attempts default to the settings; the evaluation passes the values
+    saved with its run, so it sizes the budget exactly as the app does.
     """
     settings = get_settings()
-    configured = settings.guardrail_token_budget
-    attempts = settings.guardrail_token_budget_attempts
+    configured = settings.guardrail_token_budget if configured is None else configured
+    attempts = settings.guardrail_token_budget_attempts if attempts is None else attempts
     if configured <= 0 or attempts <= 0:
         return configured
     output = settings.llm_max_output_tokens if settings.llm_max_output_tokens > 0 else _UNCAPPED_OUTPUT_TOKENS

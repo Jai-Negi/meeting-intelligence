@@ -44,6 +44,8 @@ class _FakeWhisper:
                 time.sleep(0.02)
             if name in self.fail:
                 raise RuntimeError("whisper failed")
+            if name in getattr(self, "undecodable", set()):
+                raise RuntimeError("Failed to load audio: ffmpeg version 6 ... /srv/app/uploads/x.mp3: Invalid data found")
             return {"text": f"text of {name}", "language": "en", "segments": []}
         finally:
             with self._lock:
@@ -169,3 +171,20 @@ def test_a_missing_file_is_refused_before_taking_a_turn(whisper):
 
     # The turn is still free
     assert asyncio.run(whisper_tool.transcribe_audio(_audio(whisper, "a.mp3"))).text == "text of a.mp3"
+
+
+def test_a_recording_ffmpeg_cannot_decode_is_a_plain_permanent_error(whisper):
+    whisper.undecodable = {"a.mp3"}
+
+    with pytest.raises(whisper_tool.UnreadableAudioError) as caught:
+        asyncio.run(whisper_tool.transcribe_audio(_audio(whisper, "a.mp3")))
+
+    assert str(caught.value) == "the recording could not be read as audio, check that the file plays"
+    assert "Invalid data" in str(caught.value.__cause__)  # ffmpeg's output is kept for the logs
+
+
+def test_any_other_whisper_failure_is_left_as_it_was(whisper):
+    whisper.fail.add("a.mp3")
+
+    with pytest.raises(RuntimeError, match="whisper failed"):
+        asyncio.run(whisper_tool.transcribe_audio(_audio(whisper, "a.mp3")))

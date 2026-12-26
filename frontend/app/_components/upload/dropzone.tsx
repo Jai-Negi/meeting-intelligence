@@ -119,7 +119,10 @@ export function Dropzone() {
           <AudioBars percent={percent} />
         </div>
       </section>
-      {multi && <p className="mt-2 text-[0.9375rem] text-ink-soft">{multi}</p>}
+      {/* Always rendered (never display:none), so screen readers treat it as a live region and announce the notice */}
+      <p role="status" className={multi ? "mt-2 text-[0.9375rem] text-ink-soft" : ""}>
+        {multi ?? ""}
+      </p>
       {state.phase === "error" && (
         <div role="alert" className="mt-3 rounded-[4px] border border-l-[3px] border-mark-unsaid-line border-l-mark-unsaid-ink bg-mark-unsaid p-3 text-[0.9375rem]">
           <p className="font-semibold text-mark-unsaid-ink" title={state.file.name}>

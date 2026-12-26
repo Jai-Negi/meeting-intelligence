@@ -67,8 +67,10 @@ def test_an_explicit_provider_overrides_the_setting(fake_transcribers, monkeypat
 
 
 def test_a_transcriber_failure_is_reported_with_its_message(monkeypatch):
+    from app.tools.groq_whisper_tool import GroqTranscriptionPermanentError
+
     async def broken(file_path):
-        raise RuntimeError("audio file is 30.0MB, Groq accepts at most 25MB per file")
+        raise GroqTranscriptionPermanentError("audio file is 30.0MB, Groq accepts at most 25MB per file")
 
     monkeypatch.setattr(transcription_agent, "transcribe_audio_groq", broken)
 

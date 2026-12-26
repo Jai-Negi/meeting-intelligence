@@ -1,4 +1,4 @@
-import { STEP_LABEL, unknownRemainder, type StepName } from "../../_lib/partial";
+import { flagChecksOnly, STEP_LABEL, unknownRemainder, type StepName } from "../../_lib/partial";
 import { Button } from "../ui/button";
 import { useRetry } from "./use-retry";
 
@@ -16,7 +16,9 @@ export function PartialNotice({
   unreadable?: number;
   retry?: Retry;
 }) {
-  const other = unknownRemainder(raw);
+  const unchecked = flagChecksOnly(raw) && unreadable === 0;
+  // When the flag checks are the only problem, the message below already explains it
+  const other = unchecked ? "" : unknownRemainder(raw);
   const names = [...failed.keys()].map((k) => STEP_LABEL[k]);
   return (
     <section aria-labelledby="partial-h" className="mb-5 rounded-[4px] border border-line bg-sunk p-4">
@@ -26,10 +28,12 @@ export function PartialNotice({
           <path d="M8 6v4" stroke="currentColor" strokeWidth="1.6" />
           <circle cx="8" cy="11.8" r="1" fill="currentColor" />
         </svg>
-        {raw ? "Some parts could not be written" : "Some results could not be read"}
+        {unchecked ? "The results were not checked" : raw ? "Some parts could not be written" : "Some results could not be read"}
       </h2>
       <p className="mt-1">
-        {names.length > 0
+        {unchecked
+          ? "Every part of the results is here, but the checks on owners, dates and numbers did not finish, so those were not compared with the transcript. Check them yourself before you rely on them."
+          : names.length > 0
           ? `These parts are missing: ${names.join(", ")}. Everything else below is complete.`
           : raw
             ? "The meeting finished, but the server reported a problem."

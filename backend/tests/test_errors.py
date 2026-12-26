@@ -64,6 +64,23 @@ def test_a_timeout_error_without_a_status_is_a_timeout_and_anything_else_unavail
     assert http_failure_kind(httpx.ConnectError("refused")) == "unavailable"
 
 
-def test_an_error_that_is_not_a_service_error_is_shown_by_its_own_message():
-    assert user_message(RuntimeError("expected a JSON array of decisions")) == "expected a JSON array of decisions"
-    assert user_message(ConnectionError()) == "ConnectionError"
+def test_our_own_wording_is_shown_and_anything_else_gets_a_generic_message():
+    from app.errors import UNEXPECTED_STEP_MESSAGE, OwnWordingError, PermanentError
+
+    assert user_message(OwnWordingError("expected a JSON array of decisions")) == "expected a JSON array of decisions"
+    assert user_message(PermanentError("GROQ_API_KEY is not set")) == "GROQ_API_KEY is not set"
+    assert user_message(OwnWordingError()) == "OwnWordingError"
+    assert user_message(KeyError("choices")) == UNEXPECTED_STEP_MESSAGE
+    assert user_message(RuntimeError("ffmpeg: /srv/app/uploads/x.mp3: Invalid data")) == UNEXPECTED_STEP_MESSAGE
+    assert user_message(ConnectionError()) == UNEXPECTED_STEP_MESSAGE
+
+
+@pytest.mark.parametrize("module, error", [
+    ("action_item_agent", "ActionItemAgentError"), ("decision_agent", "DecisionAgentError"),
+    ("timeline_agent", "TimelineAgentError"), ("summary_agent", "SummaryAgentError"), ("email_agent", "EmailAgentError"),
+])
+def test_every_agents_own_errors_keep_their_wording(module, error):
+    import importlib
+
+    cls = getattr(importlib.import_module(f"app.agents.{module}"), error)
+    assert user_message(cls("expected a JSON array")) == "expected a JSON array"

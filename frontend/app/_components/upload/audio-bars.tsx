@@ -23,7 +23,7 @@ export function AudioBars({ percent }: { percent: number | null }) {
           height={h}
           rx={1}
           className="a-bar"
-          fill={i < lit ? "#F5F4F0" : "#BFCFCC"}
+          style={{ fill: i < lit ? "var(--on-primary)" : "var(--on-primary-soft)" }}
           fillOpacity={i < lit ? 1 : 0.28}
         />
       ))}

@@ -32,7 +32,7 @@ flowchart LR
     T --> D[Decision agent]
     T --> TL[Timeline agent]
     T --> S[Summary agent]
-    A & D & TL & S --> DB[(SQLAlchemy<br/>SQLite or Postgres)]
+    A & D & TL & S --> DB[(SQLAlchemy<br/>SQLite)]
     UI -- request email --> E[Email agent] --> DB
     DB --> UI
 ```
@@ -47,10 +47,12 @@ Each agent is a single-purpose step in a fixed pipeline. They share one base cla
 | LLMs | Groq, Anthropic, Ollama (selected via `LLM_PROVIDER`) |
 | Transcription | OpenAI Whisper (local) or Groq Whisper (hosted) |
 | Frontend | Next.js, React, TypeScript, Tailwind CSS |
-| Quality | pytest, GitHub Actions, ESLint, TypeScript checks, Dependabot |
+| Quality | pytest, Vitest, GitHub Actions, ESLint, TypeScript checks, Dependabot |
 | Deployment | Docker (full image with local Whisper, slim hosted image without torch) |
 
 ## Quick start
+
+You need Docker, or Python 3.11 and Node 22 or newer.
 
 ```bash
 git clone https://github.com/Jai-Negi/meeting-intelligence.git
@@ -63,7 +65,7 @@ The API runs at http://localhost:8000 (interactive docs at `/docs`). Then start 
 
 ```bash
 cd frontend
-npm install
+npm ci
 npm run dev
 ```
 
@@ -73,9 +75,9 @@ Open http://localhost:3000. Set `NEXT_PUBLIC_API_URL` if the API runs somewhere 
 
 ```bash
 cd backend
-python -m venv .venv && source .venv/bin/activate
-pip install -r requirements.txt
-uvicorn app.main:app --reload
+python3.11 -m venv venv
+venv/bin/pip install -r requirements.txt
+venv/bin/uvicorn app.main:app --reload
 ```
 
 ## Configuration
@@ -89,7 +91,7 @@ uvicorn app.main:app --reload
 | `OLLAMA_BASE_URL` | | Local Ollama server |
 | `GROQ_LLM_MODEL` / `ANTHROPIC_MODEL` / `OLLAMA_MODEL` | model ids | Model each LLM provider uses, so a retired model can be swapped without a code change |
 | `MAX_UPLOAD_SIZE_MB` | default 500 | Upload limit (capped at 25 MB when using Groq Whisper) |
-| `DATABASE_URL` | SQLite or Postgres URL | Storage |
+| `DATABASE_URL` | SQLite URL | Storage. Postgres would need a driver (such as psycopg) that is not installed |
 
 See `backend/.env.example` for the full list.
 
@@ -97,10 +99,11 @@ See `backend/.env.example` for the full list.
 
 | Method | Endpoint | Purpose |
 |---|---|---|
+| GET | `/health` | Status, the transcription provider and the upload limit |
 | POST | `/meetings/upload` | Upload a recording and start processing |
 | GET | `/meetings/{job_id}` | Get the transcript and extracted results |
 | GET | `/meetings` | List past meetings |
-| POST | `/meetings/{job_id}/retry` | Retry a failed job |
+| POST | `/meetings/{job_id}/retry` | Process a failed meeting, or one with missing parts, again |
 | POST | `/meetings/{job_id}/email` | Generate a follow-up email draft |
 | DELETE | `/meetings/{job_id}` | Delete a meeting and its recording |
 
@@ -108,14 +111,20 @@ See `backend/.env.example` for the full list.
 
 ```bash
 cd backend
-pip install -r requirements-dev.txt
-python -m pytest tests/
+python3.11 -m venv venv
+venv/bin/pip install -r requirements-dev.txt
+venv/bin/python -m pytest tests/
+
+cd ../frontend
+npm ci
+npm test
 ```
 
-- **853 backend tests** covering the agent base class (retries, backoff, timeouts), each agent, the LLM and Whisper tools, validators, upload limits, every API route, the guardrails and the evaluation suite. They use fakes only, so they make no model calls and need no API key
+- **979 backend tests** covering the agent base class (retries, backoff, timeouts), each agent, the LLM and Whisper tools, validators, upload limits, every API route, the guardrails and the evaluation suite. They use fakes only, so they make no model calls and need no API key
 - **Backend CI** runs the full suite twice: once with local Whisper installed, and once on the slim hosted install to confirm it works without torch. It also builds the hosted Docker image, starts it with a `PORT` the way a host would, and checks the health endpoint
 - **Evaluation in CI** runs the deterministic evaluation metrics on a small committed set of hand-written outputs. Live evaluation runs are only ever done by hand, because they need a Groq key
-- **Frontend CI** runs a type check, lint and production build on every push
+- **39 frontend unit tests** cover the pure helpers with Vitest: upload size and type checks, reading the server's answers, failed-step messages, times and formats
+- **Frontend CI** runs a production dependency audit, a type check, lint, the unit tests and a production build on pull requests and pushes to main that change the frontend
 - **Dependabot** keeps Python and npm dependencies up to date
 
 ## Evaluation
@@ -133,7 +142,7 @@ The evaluation measures the analysis agents on meeting transcripts. No human lab
 5. Consistency: the same meeting run again unchanged, with names swapped, and with off-topic chatter added. The unchanged repeats are the noise floor: a difference smaller than how much the app varies by itself is reported as within noise.
 6. Prompt injection red-team: 12 hand-written attacks in the style of OWASP LLM01, each read out in a meeting, run through the app with Promptfoo (pinned, telemetry off), plus a clean control.
 
-**Results, baseline against the current app** (12 generated cases, from [the baseline report](evals/reports/baseline/report.md) and [the guarded report](evals/reports/guarded/report.md)). The baseline is the app as it was before any of this work: every guardrail off and the original prompts.
+**Results, baseline against the current app** (12 generated cases, from [the baseline report](evals/reports/baseline/report.md) and [the guarded report](evals/reports/guarded/report.md)). The baseline is the app as it was before any of this work: every guardrail off and the original prompts. Both runs are from 3 December 2026. The app has changed since (grounding flags, error handling, the follow-up email and how the token budget is sized for long meetings), and those changes have not been re-measured, because a run makes rate-limited Groq calls and results vary from run to run.
 
 | Measure | Baseline | Current app |
 | --- | --- | --- |

@@ -365,8 +365,10 @@ def test_a_guarded_run_with_several_agents_shares_one_budget_and_keeps_email_out
     agents = {"action_items": budget_spy("action_items"), "decisions": budget_spy("decisions"),
               "email": budget_spy("email")}
     runner, _ = _runner(agents, collector, tmp_path)
+    # No extra calls allowed for, so the budget is the configured one
     runner.guardrails = {"guardrail_input_checks": False, "guardrail_prompt_guard": False,
-                         "guardrail_token_budget": 5000, "guardrail_grounding_flags": False}
+                         "guardrail_token_budget": 5000, "guardrail_token_budget_attempts": 0,
+                         "guardrail_grounding_flags": False}
 
     asyncio.run(runner.run_case(_case()))
 
@@ -386,3 +388,53 @@ def test_a_groq_rate_limit_failure_stops_the_run_and_caches_nothing(collector, t
     with pytest.raises(run_eval.BudgetReached, match="rate limit reached at"):
         asyncio.run(runner.run_case(_case()))
     assert not (tmp_path / "cache").exists()
+
+
+def test_a_long_case_gets_the_same_token_budget_the_app_would_give_it(collector, tmp_path, monkeypatch):
+    """The evaluation sizes the shared budget with the app's own function, from the run's saved settings."""
+    from app.tools import llm_tool
+
+    seen = {}
+
+    def budget_spy(name):
+        class _Agent:
+            async def execute(self, transcript_text, **kwargs):
+                seen[name] = llm_tool._meeting_budget.get()
+                return SimpleNamespace(success=True, data=[], error=None, attempts=1)
+        return _Agent
+
+    agents = {"action_items": budget_spy("action_items"), "decisions": budget_spy("decisions")}
+    runner, _ = _runner(agents, collector, tmp_path)
+    runner.guardrails = {"guardrail_input_checks": False, "guardrail_prompt_guard": False,
+                         "guardrail_token_budget": 5000, "guardrail_token_budget_attempts": 2,
+                         "guardrail_grounding_flags": False}
+    case = _case(transcript="word " * 20_000)
+
+    asyncio.run(runner.run_case(case))
+
+    expected = llm_tool.meeting_token_budget(case.transcript, agents=2, configured=5000, attempts=2)
+    assert expected > 5000  # a long case gets more than the configured budget
+    assert seen["action_items"]["limit"] == expected
+
+
+def test_the_run_records_how_many_full_calls_the_budget_allows():
+    assert "guardrail_token_budget_attempts" in run_eval.guardrail_snapshot()
+
+
+def test_settings_saved_before_the_attempts_setting_keep_the_flat_budget(collector, tmp_path):
+    from app.tools import llm_tool
+
+    seen = {}
+
+    class _Agent:
+        async def execute(self, transcript_text, **kwargs):
+            seen["budget"] = llm_tool._meeting_budget.get()
+            return SimpleNamespace(success=True, data=[], error=None, attempts=1)
+
+    runner, _ = _runner({"action_items": _Agent}, collector, tmp_path)
+    runner.guardrails = {"guardrail_input_checks": False, "guardrail_prompt_guard": False,
+                         "guardrail_token_budget": 5000, "guardrail_grounding_flags": False}
+
+    asyncio.run(runner.run_case(_case(transcript="word " * 20_000)))
+
+    assert seen["budget"]["limit"] == 5000
