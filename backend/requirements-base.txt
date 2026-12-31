@@ -1,6 +1,6 @@
 # Everything the API needs except local Whisper. The hosted image installs only
 # this file and transcribes through Groq, which keeps torch (several GB) out of it.
-fastapi==0.168.5
+fastapi==0.169.1
 uvicorn[standard]==0.58.0
 pydantic==2.14.4
 pydantic-settings==2.16.4
