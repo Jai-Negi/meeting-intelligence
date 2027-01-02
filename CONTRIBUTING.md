@@ -11,3 +11,10 @@ You need Python 3.11 and Node 22 or newer, or Docker (see the README).
 ## Pull requests
 
 Keep changes small and focused. Match the existing commit style (`feat:`, `fix:`, `test:`, `docs:`). Include tests when you change backend behaviour.
+
+## Checks before a pull request
+
+Run these locally first. CI runs the same checks on every pull request.
+
+- Backend: `venv/bin/python -m pytest tests/` from `backend/`.
+- Frontend: from `frontend/`, run `npm test` (Vitest), `npx tsc --noEmit`, `npm run lint` and `npm run build`.
