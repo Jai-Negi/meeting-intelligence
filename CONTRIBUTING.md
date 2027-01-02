@@ -10,7 +10,7 @@ You need Python 3.11 and Node 22 or newer, or Docker (see the README).
 
 ## Pull requests
 
-Keep changes small and focused. Match the existing commit style (`feat:`, `fix:`, `test:`, `docs:`). Include tests when you change backend behaviour.
+Keep changes small and focused. Match the existing commit style (`feat:`, `fix:`, `test:`, `docs:`). Include tests when you change backend or frontend behaviour, and make sure a new test fails without your change. Never commit secrets, local databases or test reports.
 
 ## Checks before a pull request
 
